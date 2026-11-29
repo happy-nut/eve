@@ -85,6 +85,7 @@ export default async (t) => {
   await t.shot('today-from-template');
   await t.wait(800);
   await t.click('aside [data-row]:has-text("Daily")');
+  await t.click('.calendar button.today-btn');
   await t.ok('calendar-today', async () => (await lineOf(t, today)) === 'Mood:good', "back on the calendar, today's cell reads Mood:good");
 
   await t.page.click(`.calendar .day:not(.out):has(.num:text-is("${seededDay().getDate()}"))`, { button: 'right' });

@@ -51,7 +51,8 @@ The list then reads `🗓️  Daily notes`, Plan, Groceries, Reading list. Read 
 - `calendar-template` `calendar-today` **Template.** `await t.click('.calendar button.tpl'); await t.type('Mood: '); await t.key('Escape');` then
   `await t.click('button[aria-label="New"]'); await t.click('.menu button[role="menuitem"]:has-text("Today\'s daily note")');`
   The editor shows `2026-11-17 화요일` / `Mood:` (the calendar's icon on its head); typing `good` there and going back
-  to the calendar, the 17th reads `Mood:good`.
+  to the calendar (it opens on the month last looked at, so on a month's last day the next one: `.today-btn` first), the
+  17th reads `Mood:good`.
 - `calendar-delete` **Delete a day.** `await t.page.click('.calendar .day.has:has(.num:text-is("10"))', { button: 'right' }); await t.click('.menu button[role="menuitem"]:has-text("Delete")'); await t.key('Enter');`
   The 10th has no line. With the cursor on a day with a note, `await t.key('Backspace')` asks the same question.
 - `calendar-rename` **Rename.** `await t.page.fill('.calendar input.name', 'Journal'); await t.key('Enter');` The row reads `🗓️ Journal`;
