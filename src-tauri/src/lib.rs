@@ -138,6 +138,7 @@ pub fn run() {
             mcp_setup::mcp_clients,
             mcp_setup::mcp_connect,
             update::install_update,
+            update::update_with_brew,
             mem::mem_mark
         ])
         .on_window_event(hide_instead_of_close)

@@ -295,9 +295,16 @@
               {#if updates.busy}<span class="spin light" aria-hidden="true"></span>{/if}Update
             </button>
           {:else}
-            <button class="btn" disabled={updates.checking} onclick={() => updates.check(true)}>
-              {#if updates.checking}<span class="spin" aria-hidden="true"></span>{/if}Check
-            </button>
+            <div class="actions">
+              {#if updates.failed && !isMobile}
+                <button class="btn" disabled={updates.busy || updates.checking} onclick={() => updates.withBrew()}>
+                  {#if updates.state === 'brew'}<span class="spin" aria-hidden="true"></span>{/if}Update with Homebrew
+                </button>
+              {/if}
+              <button class="btn" disabled={updates.checking} onclick={() => updates.check(true)}>
+                {#if updates.checking}<span class="spin" aria-hidden="true"></span>{/if}Check
+              </button>
+            </div>
           {/if}
         </div>
       </div>

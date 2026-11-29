@@ -46,13 +46,22 @@ class Updates {
     this.progress = -1;
     this.message = '';
     if (isMobile) return widget.installUpdate(u.url);
+    await this.run('install_update', { url: u.url, sha256: u.sha256 ?? '', version: u.version }, `Eve ${u.version}`);
+  }
+  async withBrew() {
+    if (isMobile || this.busy) return;
+    this.state = 'brew';
+    this.message = '';
+    await this.run('update_with_brew', {}, 'The latest Eve');
+  }
+  private async run(command: string, args: Record<string, string>, what: string) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('install_update', { url: u.url, sha256: u.sha256 ?? '', version: u.version });
+      await invoke(command, args);
     } catch (err) {
       this.state = 'error';
       this.message = errorText(err);
-      void ui.tell(`Eve ${u.version} could not be installed.\n${this.message}\n\nIn Terminal, this installs it instead:`, BY_HAND);
+      void ui.tell(`${what} could not be installed.\n${this.message}\n\nIn Terminal, this installs it instead:`, BY_HAND);
     }
   }
   get doing(): string {

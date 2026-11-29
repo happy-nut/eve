@@ -34,6 +34,24 @@ test('an update that fails says so in a dialog, with the Homebrew command to cop
   ui.done(null);
 });
 
+test('a check that cannot reach GitHub (a company network) still updates: Homebrew installs the latest Eve', async () => {
+  updates.available = null;
+  asked.mockRejectedValueOnce(new TypeError('Load failed'));
+  await updates.check(true);
+  expect([updates.failed, updates.available]).toEqual([true, null]);
+  let finish = () => {};
+  const invoke = vi.fn((_: string) => new Promise<void>((r) => { finish = r; }));
+  vi.doMock('@tauri-apps/api/core', () => ({ invoke }));
+  updates.state = '';
+  const done = updates.withBrew();
+  expect(updates.doing).toBe('Installing with Homebrew…');
+  expect(updates.busy).toBe(true);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('update_with_brew', {}));
+  finish();
+  await done;
+  expect(updates.state).toBe('brew');
+});
+
 test("the phone's download reports the same { state, progress } the Mac sends", async () => {
   vi.resetModules();
   vi.doMock('./platform', async (original) => ({ ...(await original<typeof import('./platform')>()), isTauri: true, isMobile: true }));

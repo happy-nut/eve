@@ -42,32 +42,6 @@ fn run(cmd: &str, args: &[&std::ffi::OsStr]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-enum InstallError {
-    Download(String),
-    Other(String),
-}
-
-impl From<String> for InstallError {
-    fn from(e: String) -> Self {
-        InstallError::Other(e)
-    }
-}
-
-impl From<&str> for InstallError {
-    fn from(e: &str) -> Self {
-        InstallError::Other(e.into())
-    }
-}
-
-impl std::fmt::Display for InstallError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            InstallError::Download(e) => write!(f, "Download failed: {e}"),
-            InstallError::Other(e) => f.write_str(e),
-        }
-    }
-}
-
 #[derive(Clone, serde::Serialize)]
 struct UpdateProgress {
     state: &'static str,
@@ -80,7 +54,7 @@ fn report(app: &AppHandle, state: &'static str, progress: Option<u64>) {
 
 const BREW_DEADLINE: std::time::Duration = std::time::Duration::from_secs(20 * 60);
 
-fn download(app: &AppHandle, url: &str, to: &Path) -> Result<(), InstallError> {
+fn download(app: &AppHandle, url: &str, to: &Path) -> Result<(), String> {
     use std::io::{Read, Write};
     let agent = ureq::Agent::config_builder()
         .https_only(true)
@@ -88,13 +62,13 @@ fn download(app: &AppHandle, url: &str, to: &Path) -> Result<(), InstallError> {
         .timeout_global(Some(std::time::Duration::from_secs(600)))
         .build()
         .new_agent();
-    let mut res = agent.get(url).call().map_err(|e| InstallError::Download(e.to_string()))?;
+    let mut res = agent.get(url).call().map_err(|e| format!("Download failed: {e}"))?;
     let total: u64 = res.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut body = res.body_mut().with_config().limit(200 << 20).reader();
     let mut file = std::fs::File::create(to).map_err(|e| e.to_string())?;
     let (mut buf, mut done, mut shown) = (vec![0u8; 64 * 1024], 0u64, 0u64);
     loop {
-        let n = body.read(&mut buf).map_err(|e| InstallError::Download(e.to_string()))?;
+        let n = body.read(&mut buf).map_err(|e| format!("Download failed: {e}"))?;
         if n == 0 {
             break;
         }
@@ -108,7 +82,7 @@ fn download(app: &AppHandle, url: &str, to: &Path) -> Result<(), InstallError> {
             }
         }
     }
-    Ok(file.sync_all().map_err(|e| e.to_string())?)
+    file.sync_all().map_err(|e| e.to_string())
 }
 
 fn relaunch_when_gone(bundle: &Path) -> Result<(), String> {
@@ -124,7 +98,7 @@ fn relaunch_when_gone(bundle: &Path) -> Result<(), String> {
         .map_err(|e| format!("Updated, but could not restart: {e}. Open Eve again."))
 }
 
-fn install(app: &AppHandle, url: &str, sha256: &str, version: &str) -> Result<(), InstallError> {
+fn install(app: &AppHandle, url: &str, sha256: &str, version: &str) -> Result<(), String> {
     if !allowed(url) {
         return Err("That download is not an Eve release.".into());
     }
@@ -141,7 +115,7 @@ fn install(app: &AppHandle, url: &str, sha256: &str, version: &str) -> Result<()
     std::fs::create_dir(&work).map_err(|e| {
         format!("Eve cannot write to {} ({e}). Homebrew can install it instead.", dir.display())
     })?;
-    let result = (|| -> Result<(), InstallError> {
+    let result = (|| -> Result<(), String> {
         let zip = work.join("Eve.zip");
         report(app, "downloading", None);
         download(app, url, &zip)?;
@@ -158,7 +132,7 @@ fn install(app: &AppHandle, url: &str, sha256: &str, version: &str) -> Result<()
             return Err("The download is not Eve; nothing was changed.".into());
         }
         if read("CFBundleShortVersionString")? != version {
-            return Err(format!("The download is not Eve {version}; nothing was changed.").into());
+            return Err(format!("The download is not Eve {version}; nothing was changed."));
         }
         let _ = run("/usr/bin/xattr", &["-dr".as_ref(), "com.apple.quarantine".as_ref(), new.as_os_str()]);
         let old = work.join("Eve-old.app");
@@ -168,7 +142,7 @@ fn install(app: &AppHandle, url: &str, sha256: &str, version: &str) -> Result<()
         })?;
         if let Err(e) = std::fs::rename(&new, &bundle) {
             let _ = std::fs::rename(&old, &bundle);
-            return Err(format!("Could not put the new Eve in place: {e}").into());
+            return Err(format!("Could not put the new Eve in place: {e}"));
         }
         Ok(())
     })();
@@ -266,17 +240,32 @@ fn brew(app: &AppHandle) -> Result<(), String> {
     }
 }
 
+fn from_an_app() -> bool {
+    std::env::current_exe().ok().is_some_and(|exe| exe.parent().and_then(Path::file_name).is_some_and(|n| n == "MacOS"))
+}
+
 #[tauri::command]
 pub(crate) async fn install_update(app: AppHandle, url: String, sha256: String, version: String) -> Result<(), String> {
     if !cfg!(target_os = "macos") {
         return Err("Updating in place is for the Mac.".into());
     }
-    tauri::async_runtime::spawn_blocking(move || match install(&app, &url, &sha256, &version) {
-        Err(e @ InstallError::Download(_)) => brew(&app).map_err(|b| format!("{e}\n{b}")),
-        done => done.map_err(|e| e.to_string()),
+    tauri::async_runtime::spawn_blocking(move || {
+        let Err(e) = install(&app, &url, &sha256, &version) else { return Ok(()) };
+        if !from_an_app() {
+            return Err(e);
+        }
+        brew(&app).map_err(|b| format!("{e}\n{b}"))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn update_with_brew(app: AppHandle) -> Result<(), String> {
+    if !cfg!(target_os = "macos") || !from_an_app() {
+        return Err("Homebrew updates the Mac app only.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || brew(&app)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
