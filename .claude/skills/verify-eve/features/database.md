@@ -22,6 +22,7 @@ a card page over it.
 - `db-board`: the Board tab groups rows by the select into columns with counts; a card dragged to another column
   changes the row's Status; ⌘Z on the board takes it back.
 - `db-calendar`: the Calendar tab puts each row on its Due day, as a bar over that day; above the month, ‹ month › Today sit on one line.
+- `db-calendar-add`: a click on an empty day, or the day's `+` (shown on hover), asks a `Name` and makes a row on that day.
 - `db-calendar-span`: a date can run from one day to another (`Due: 2026-11-20/2026-11-22`): in the table a date
   cell's `→` (`Add an end date`) gives it an end; in the calendar its bar runs across those days (cut at a week's end
   and carried on in the next), coloured by its Status. A bar dragged moves the span and keeps its length; its left or
@@ -79,6 +80,8 @@ with front matter `parent: p`, `Status: …`, `Due: 2026-11-2x` (Write spec / In
 - `db-calendar-span` **Spans.** In the Calendar, with `page.mouse` (down, moves, up): Write spec's `.grip.end` to the
   22nd's day box → the bar covers 20–22 and the file has `Due: <month>-20/<month>-22`; the bar's middle (the 21st) to the 22nd →
   21–23; ⌘Z → 20–22; the 27th's day box dragged to the 28th → a `Name` sheet, `Review`, Enter → Review over 27–28.
+- `db-calendar-add` **Add on a day.** Hover the 14th, its `.day-add` → `Name`, `Kickoff`, Enter → Kickoff's bar on the 14th, `Due: <month>-14`;
+  a `page.mouse.click` low in the empty 15th → `Name`, `Retro`, Enter → Retro on the 15th.
 - `db-open-row` `db-delete-row` **Open, delete.** Hover the row, `button[aria-label="Open"]` → the row's page; `button[aria-label="Row menu"]` →
   `Delete row` → gone from the table and the sidebar, `deleted: true`.
 - `db-phone` **Phone.** With `--phone` and the seeded database open: Board tab, `.db .col[aria-label="Not started"] button.new`

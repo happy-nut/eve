@@ -1,5 +1,5 @@
 const hour = 3600_000;
-const month = new Date().toISOString().slice(0, 7);
+const now = new Date(), month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 const row = (id, order, title, status, day, about) =>
   `---\nid: ${id}\nupdated: ${Date.now() - hour}\ndeleted: false\norder: ${order}\nparent: p\nStatus: ${status}\nDue: ${month}-${day}\n---\n# ${title}\n\n${about}\n`;
 const schema = { title: 'Work', props: [{ name: 'Status', type: 'select', options: ['Not started', 'In progress', 'Done'] }, { name: 'Due', type: 'date' }], view: 'table' };
@@ -193,14 +193,29 @@ export default async (t) => {
   await t.ok('db-calendar-span', async () => (await covered('Review')).join() === '27,28' && new RegExp(`^Due: ${month}-27/${month}-28$`, 'm').test(await saved(t, 'Review')),
     'two empty days dragged across, then a name, make Review over 27 and 28');
   await t.shot('db-calendar-span');
+  await t.page.hover(`.db .day[aria-label="${month}-14"]`);
+  await t.click(`.db .day[aria-label="${month}-14"] .day-add`);
+  await t.page.waitForSelector('.box input');
+  await t.type('Kickoff');
+  await t.key('Enter');
+  await t.ok('db-calendar-add', async () => (await covered('Kickoff')).join() === '14' && new RegExp(`^Due: ${month}-14$`, 'm').test(await saved(t, 'Kickoff')),
+    "a day's + and a name make Kickoff on the 14th");
+  const blank = await t.page.locator(`.db .day[aria-label="${month}-15"]`).boundingBox();
+  await t.page.mouse.click(blank.x + blank.width / 2, blank.y + blank.height - 8);
+  await t.page.waitForSelector('.box input', { timeout: 3000 }).catch(() => {});
+  await t.type('Retro');
+  await t.key('Enter');
+  await t.ok('db-calendar-add', async () => (await covered('Retro')).join() === '15' && new RegExp(`^Due: ${month}-15$`, 'm').test(await saved(t, 'Retro')),
+    'a click on an empty day, then a name, make Retro on the 15th');
+  await t.shot('db-calendar-add');
 
   await t.click('.db .views button[role="tab"]:has-text("Gallery")');
   await t.ok('db-gallery', () => t.page.evaluate(() => {
     const cards = [...document.querySelectorAll('.db .g-card:not(.g-new)')].map((c) => c.textContent);
     const spec = cards.find((c) => c.includes('Write spec')) ?? '';
-    return cards.length === 4 && spec.includes('About the spec.') && spec.includes('Status: In progress') && spec.includes('Due: ')
+    return cards.length === 6 && spec.includes('About the spec.') && spec.includes('Status: In progress') && spec.includes('Due: ')
       && document.querySelector('.db .g-new')?.textContent.trim() === '+ New';
-  }), 'a card per row (Review, made in the calendar, among them) with its first line, Status and Due, and a + New');
+  }), 'a card per row (Review, Kickoff and Retro, made in the calendar, among them) with its first line, Status and Due, and a + New');
   await t.shot('db-gallery');
 
   await t.click('.db .views button[role="tab"]:has-text("Table")');

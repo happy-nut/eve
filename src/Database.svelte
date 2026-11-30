@@ -303,7 +303,7 @@
       up: () => {
         const m = making;
         making = null;
-        if (m && m.to !== m.from) void addRow({ [p.name]: spanValue(m.from < m.to ? { start: m.from, end: m.to } : { start: m.to, end: m.from }) });
+        if (m) void addRow({ [p.name]: m.to === m.from ? m.from : spanValue(m.from < m.to ? { start: m.from, end: m.to } : { start: m.to, end: m.from }) });
       },
       cancel: () => { making = null; },
     });
