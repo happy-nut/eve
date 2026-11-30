@@ -33,6 +33,10 @@ const dockMenu = async (page, which, item) => {
 };
 const done = async (page) => { for (let i = 0; i < 4 && await page.locator('.tiptap .dblock.active').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); } };
 const md = async (page) => { await page.waitForTimeout(450); return page.evaluate(() => window.__editor.storage.markdown.getMarkdown()); };
+const mdOnce = async (page, re) => {
+  await page.waitForFunction((src) => new RegExp(src).test(window.__editor.storage.markdown.getMarkdown()), re.source, { timeout: 5000 }).catch(() => {});
+  return page.evaluate(() => window.__editor.storage.markdown.getMarkdown());
+};
 const has = (text, lines) => { for (const l of lines) assert.ok(text.includes(l), `"${l}" in\n${text}`); };
 
 try {
@@ -222,8 +226,9 @@ try {
   await page.getByRole('button', { name: 'Move its end' }).click();
   const five = await boxAt('Five');
   await page.mouse.click(five.x + five.width / 2, five.y + five.height / 2);
-  const moved = await md(page);
-  assert.match(moved, /a[^\n]*go[^\n]*e\b|a -->\|go\| e/, `the line from One now ends at Five\n${moved}`);
+  const endsAtFive = /a[^\n]*go[^\n]*e\b|a -->\|go\| e/;
+  const moved = await mdOnce(page, endsAtFive);
+  assert.match(moved, endsAtFive, `the line from One now ends at Five\n${moved}`);
   await page.locator('.tiptap .dblock.active .mermaid-view').evaluate((h) => { h.scrollLeft = h.scrollWidth; });
   await done(page);
   await page.waitForTimeout(400);
