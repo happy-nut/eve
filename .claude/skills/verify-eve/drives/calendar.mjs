@@ -57,6 +57,16 @@ export default async (t) => {
   await t.ok('calendar-keys', async () => (await at(t, today)) && t.page.evaluate(() => document.activeElement?.matches('.day.today.cursor')),
     'Today comes back to this month with the keyboard on today');
 
+  const grid = () => t.page.evaluate(() => ({ month: document.querySelector('.calendar .month')?.textContent, days: [...document.querySelectorAll('.calendar .day')].map((d) => d.dataset.day), cursor: document.querySelector('.calendar .day.cursor')?.dataset.day }));
+  const first = await grid(), firstOfNext = key(new Date(today.getFullYear(), today.getMonth() + 1, 1));
+  while ((await grid()).cursor !== firstOfNext) await t.key('ArrowRight');
+  await t.ok('calendar-steady', async () => { const g = await grid(); return g.month === first.month && g.days.join() === first.days.join(); },
+    "→ from this month's last day onto the 1st of the next, already shown greyed in the last row, leaves the month where it is");
+  await t.shot('next-first-steady');
+  for (let g = await grid(); first.days.includes(g.cursor); g = await grid()) await t.key('ArrowRight');
+  await t.ok('calendar-steady', async () => (await grid()).month === (await monthOf(t, plus(0, 1))), 'only a step past the shown days turns to the next month');
+  await t.click('.calendar button.today-btn');
+
   await t.key('ArrowRight');
   await t.key('Enter');
   await t.ok('calendar-day', () => t.page.evaluate((k) => document.querySelector('.card-page .tiptap')?.textContent.startsWith(k), key(tomorrow)),

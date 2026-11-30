@@ -1,5 +1,6 @@
 <script module lang="ts">
   let kept = '';
+  let keptShown = '';
 </script>
 
 <script lang="ts">
@@ -15,8 +16,10 @@
   let { onpick, ontemplate }: { onpick: (key: string) => void; ontemplate: () => void } = $props();
 
   let today = $state(dayKey(new Date()));
-  let cursor = $state(kept || dayKey(new Date()));
-  $effect(() => { kept = cursor; });
+  const opening = kept || dayKey(new Date());
+  let cursor = $state(opening);
+  let shown = $state(keptShown || opening.slice(0, 7));
+  $effect(() => { kept = cursor; keptShown = shown; });
   function focusCursorIfNothingFocused() {
     if (!document.activeElement || document.activeElement === document.body) void moveTo(cursor);
   }
@@ -37,10 +40,8 @@
     return () => { clearTimeout(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
   });
   const parse = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-  const year = $derived(parse(cursor).getFullYear());
-  const month = $derived(parse(cursor).getMonth());
-  const cells = $derived(monthGrid(year, month));
-  const title = $derived(monthName(cursor));
+  const cells = $derived(monthGrid(+shown.slice(0, 4), +shown.slice(5, 7) - 1));
+  const title = $derived(monthName(`${shown}-01`));
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 8, 27 + i).toLocaleDateString(undefined, { weekday: 'short' }));
 
   const lines = $derived.by(() => {
@@ -50,13 +51,14 @@
   });
 
   let grid: HTMLDivElement;
-  async function moveTo(key: string, focus = true) {
+  async function moveTo(key: string, focus = true, turn = !cells.some((c) => c.key === key)) {
     cursor = key;
+    if (turn) shown = key.slice(0, 7);
     await tick();
     if (focus) grid?.querySelector<HTMLElement>('.day.cursor')?.focus();
   }
   const shift = (days: number) => shiftDays(cursor, days);
-  const shiftMonth = (by: number) => shiftMonths(cursor, by);
+  const shiftMonth = (by: number) => shiftMonths(cursor.startsWith(shown) ? cursor : `${shown}-01`, by);
   async function remove(key: string) {
     const n = notes.daily.find((x) => x.id === dailyId(key));
     if (!n) return;
@@ -84,7 +86,7 @@
     if (!to) return;
     e.preventDefault();
     e.stopPropagation();
-    void moveTo(to);
+    void moveTo(to, true, mod || undefined);
   }
 
   let renaming = $state(notes.calendar.name);
@@ -117,15 +119,15 @@
       <svg viewBox="0 0 16 16"><path d="M4 1.5h5L12.5 5v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2.5a1 1 0 0 1 1-1z"/><path d="M9 1.5V5h3.5M5.5 8.5h5M5.5 11h3"/></svg>
       Template
     </button>
-    <button class="nav" aria-label="Previous month" data-tip="Previous month" data-keys="Mod-ArrowLeft" onclick={() => moveTo(shiftMonth(-1))}><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-    <button class="today-btn" onclick={() => moveTo(today)}>Today</button>
-    <button class="nav" aria-label="Next month" data-tip="Next month" data-keys="Mod-ArrowRight" onclick={() => moveTo(shiftMonth(1))}><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+    <button class="nav" aria-label="Previous month" data-tip="Previous month" data-keys="Mod-ArrowLeft" onclick={() => moveTo(shiftMonth(-1), true, true)}><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+    <button class="today-btn" onclick={() => moveTo(today, true, true)}>Today</button>
+    <button class="nav" aria-label="Next month" data-tip="Next month" data-keys="Mod-ArrowRight" onclick={() => moveTo(shiftMonth(1), true, true)}><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="grid" bind:this={grid} onkeydown={onKey}>
     {#each weekdays as w, i (i)}<span class="wd">{w}</span>{/each}
     {#each cells as c (c.key)}
-      <button class="day" class:out={!c.inMonth} class:today={c.key === today} class:has={lines.has(c.key)} class:cursor={c.key === cursor}
+      <button class="day" data-day={c.key} class:out={!c.inMonth} class:today={c.key === today} class:has={lines.has(c.key)} class:cursor={c.key === cursor}
         tabindex={c.key === cursor ? 0 : -1} onclick={() => { cursor = c.key; onpick(c.key); }} oncontextmenu={(e) => dayMenu(e, c.key)}>
         <span class="num">{Number(c.key.slice(8))}</span>
         {#if lines.get(c.key)}<span class="line">{lines.get(c.key)}</span>{/if}

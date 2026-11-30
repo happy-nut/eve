@@ -11,6 +11,8 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   it puts the keyboard on today (`.day.today.cursor`).
 - `calendar-keys`: ← → a day, ↑ ↓ a week, ⌘← ⌘→ a month; the `Today` button comes back to today (its `‹` `›`
   month buttons were not clicked).
+- `calendar-steady`: the month stays put while the cursor moves onto a day it already shows greyed (the next month's 1st in
+  its last row, the last month's end in its first): only a step past the shown days, ⌘← ⌘→, ‹ › or Today turn the page.
 - `calendar-day`: Enter (or a click) on a day opens its note floating over the calendar (`.card-page`), titled
   `2026-11-17 화요일`; what is written there shows on the day after Esc; the note is `daily-<date>`.
 - `calendar-template`: `Template` opens "every new day starts like this" with `{{date}} {{weekday}}` as its title; a
@@ -46,6 +48,8 @@ The list then reads `🗓️  Daily notes`, Plan, Groceries, Reading list. Read 
   today ringed, the keyboard on the row; `await t.key('Enter');` focuses today.
 - `calendar-keys` **Keys.** `ArrowRight`, `ArrowDown` move the cursor 17 → 25; `` `${t.mod}+ArrowRight` `` shows `2026년 12월`;
   `await t.click('.calendar button.today-btn')` comes back with the cursor on today.
+- `calendar-steady` **Steady month.** From Today, `ArrowRight` until the cursor's `data-day` is the next month's 1st → the
+  month's name and the grid's 42 `data-day`s are as before; on until the cursor leaves those days → the next month's name.
 - `calendar-day` **A day.** `await t.key('Enter');` → `.card-page` with the day's title; `await t.type('Walked the dog'); await t.key('Escape');`
   The card closes, today's cell reads `Walked the dog`, and `localStorage` has `eve.notes.daily-2026-11-17`.
 - `calendar-template` `calendar-today` **Template.** `await t.click('.calendar button.tpl'); await t.type('Mood: '); await t.key('Escape');` then
