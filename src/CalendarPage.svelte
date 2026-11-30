@@ -8,9 +8,13 @@
   import { focusNote } from './lib/popup';
   import { notes } from './lib/notes.svelte';
   import { previewOf } from './lib/markdown';
-  import { ui } from './lib/ui.svelte';
+  import { ui, under } from './lib/ui.svelte';
   import { dailyId, dayKey, keyOfDaily, monthGrid } from './lib/daily';
   import { monthName, shiftDays, shiftMonths } from './lib/date';
+  import { spanValue, weekBars, type Span } from './lib/database';
+  import { followPointer } from './lib/followPointer';
+  import { plannedIn, scheduleBody, sourceOf, type Planned } from './lib/schedule';
+  import { titleOf, type Note } from './lib/notes.svelte';
   import Icon from './Icon.svelte';
 
   let { onpick, ontemplate }: { onpick: (key: string) => void; ontemplate: () => void } = $props();
@@ -42,6 +46,10 @@
   const parse = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
   const cells = $derived(monthGrid(+shown.slice(0, 4), +shown.slice(5, 7) - 1));
   const title = $derived(monthName(`${shown}-01`));
+  const weeks = $derived(Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7)));
+  const sources = $derived(notes.pages.flatMap((p) => sourceOf(p) ?? []));
+  const planned = $derived(plannedIn(sources, notes.all));
+  const barsOf = (week: readonly { key: string }[]) => weekBars(planned, (p: Planned<Note>) => p.span, week.map((c) => c.key));
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 8, 27 + i).toLocaleDateString(undefined, { weekday: 'short' }));
 
   const lines = $derived.by(() => {
@@ -68,8 +76,52 @@
   }
   function dayMenu(e: MouseEvent, key: string) {
     e.preventDefault();
-    if (lines.has(key)) ui.openMenu(e, [{ label: 'Delete', danger: true, run: () => void remove(key) }]);
+    const day = e.currentTarget as HTMLElement;
+    ui.openMenu(e, [
+      { label: 'New event…', run: () => void newEvent({ start: key, end: key }, day) },
+      ...(lines.has(key) ? [{ label: 'Delete', danger: true, run: () => void remove(key) }] : []),
+    ]);
   }
+
+  function pickSchedule(anchor: HTMLElement): Promise<string | null> {
+    return new Promise((done) => ui.openMenu(under(anchor),
+      sources.map((s) => ({ label: `Add to ${titleOf(notes.all.find((n) => n.id === s.id)!)}`, run: () => done(s.id) })), () => done(null)));
+  }
+  async function newEvent(span: Span, anchor: HTMLElement) {
+    const into = sources.length > 1 ? await pickSchedule(anchor) : sources[0]?.id ?? '';
+    const name = into === null ? null : await ui.prompt('Name', '');
+    if (into !== null && name !== null) {
+      const id = into || notes.addImported(scheduleBody()).id;
+      notes.addRow(id, name.trim() || 'Untitled', { [sources.find((s) => s.id === id)?.date ?? 'Due']: spanValue(span) });
+    }
+    void moveTo(cursor);
+  }
+  const openEvent = (n: Note) => { notes.currentId = n.id; };
+
+  let making = $state<{ from: string; to: string } | null>(null);
+  let dragged = false;
+  const inMaking = (key: string) => !!making && making.from !== making.to && (making.from <= key ? key <= making.to : making.to <= key && key <= making.from);
+  const dayAt = (x: number, y: number) =>
+    document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('.calendar .day[data-day]')).find((el) => el && grid.contains(el))?.dataset.day ?? null;
+  function pressDay(e: PointerEvent, from: string) {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    const pressed = e.currentTarget as HTMLElement;
+    making = { from, to: from };
+    followPointer({
+      press: e,
+      move: (m) => { const at = dayAt(m.clientX, m.clientY); if (at && making) making = { from, to: at }; },
+      up: () => {
+        const m = making;
+        making = null;
+        if (!m || m.to === m.from) return;
+        dragged = true;
+        setTimeout(() => (dragged = false));
+        void newEvent(m.from < m.to ? { start: m.from, end: m.to } : { start: m.to, end: m.from }, pressed);
+      },
+      cancel: () => { making = null; },
+    });
+  }
+  const lanesOf = (bars: { lane: number }[]) => bars.reduce((most, b) => Math.max(most, b.lane + 1), 0);
   function onKey(e: KeyboardEvent) {
     if ((e.key === 'Backspace' || e.key === 'Delete') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
@@ -125,13 +177,28 @@
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="grid" bind:this={grid} onkeydown={onKey}>
-    {#each weekdays as w, i (i)}<span class="wd">{w}</span>{/each}
-    {#each cells as c (c.key)}
-      <button class="day" data-day={c.key} class:out={!c.inMonth} class:today={c.key === today} class:has={lines.has(c.key)} class:cursor={c.key === cursor}
-        tabindex={c.key === cursor ? 0 : -1} onclick={() => { cursor = c.key; onpick(c.key); }} oncontextmenu={(e) => dayMenu(e, c.key)}>
-        <span class="num">{Number(c.key.slice(8))}</span>
-        {#if lines.get(c.key)}<span class="line">{lines.get(c.key)}</span>{/if}
-      </button>
+    <div class="week wds">{#each weekdays as w, i (i)}<span class="wd">{w}</span>{/each}</div>
+    {#each weeks as week (week[0].key)}
+      {@const bars = barsOf(week)}
+      <div class="week" class:planned={bars.length > 0} style:--lanes={lanesOf(bars)}>
+        {#each week as c, i (c.key)}
+          <button class="day" data-day={c.key} style:grid-column={i + 1} class:out={!c.inMonth} class:today={c.key === today} class:has={lines.has(c.key)}
+            class:cursor={c.key === cursor} class:making={inMaking(c.key)} tabindex={c.key === cursor ? 0 : -1}
+            onpointerdown={(e) => pressDay(e, c.key)} onclick={() => { if (dragged) return; cursor = c.key; onpick(c.key); }}
+            oncontextmenu={(e) => dayMenu(e, c.key)}>
+            <span class="num">{Number(c.key.slice(8))}</span>
+            {#if lines.get(c.key)}<span class="line">{lines.get(c.key)}</span>{/if}
+          </button>
+          <button class="day-add" style:grid-column={i + 1} tabindex="-1" aria-label="New event on {c.key}"
+            onclick={(e) => void newEvent({ start: c.key, end: c.key }, e.currentTarget)}>+</button>
+        {/each}
+        {#each bars as b (b.row.row.id)}
+          <button class="ev" class:before={b.before} class:after={b.after} tabindex="-1"
+            style:grid-column="{b.from + 1} / {b.to + 2}" style:grid-row={b.lane + 2} style:--bar={b.row.tag ? `var(--tag-${b.row.tag})` : null}
+            aria-label="{titleOf(b.row.row)}, {b.span.end > b.span.start ? `${b.span.start} – ${b.span.end}` : b.span.start}"
+            onclick={() => openEvent(b.row.row)}>{titleOf(b.row.row)}</button>
+        {/each}
+      </div>
     {/each}
   </div>
 </div>
@@ -166,17 +233,40 @@
   .nav:hover, .today-btn:hover { background: var(--bg-active); color: var(--fg); }
   svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .grid {
-    flex: 1; min-height: 0; display: grid; gap: 6px;
-    grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(64px, 1fr));
-    overflow-y: auto;
+    flex: 1; min-height: 0; display: grid; gap: 6px; grid-template-rows: auto repeat(6, minmax(64px, 1fr));
+    overflow-y: auto; user-select: none; -webkit-user-select: none;
   }
+  .week {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 6px; min-height: 0;
+    grid-template-rows: minmax(0, 1fr) repeat(var(--lanes, 0), 20px) 4px; row-gap: 2px;
+  }
+  .wds { grid-template-rows: auto; }
   .wd { padding: 0 10px 2px; font-size: 11.5px; font-weight: 500; color: var(--fg-dim); letter-spacing: 0.02em; }
   .day {
     display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-height: 64px; min-width: 0; padding: 8px 10px;
     border: 0; border-radius: 12px; background: none; color: var(--fg); font: inherit; text-align: left; overflow: hidden;
     transition: background 0.14s, transform 0.14s;
   }
+  .day { grid-row: 1 / -1; }
   .day:hover { background: var(--bg-hover); }
+  .day.making { background: var(--accent-soft); }
+  .day-add {
+    position: relative; z-index: var(--z-raised);
+    grid-row: 1; justify-self: end; align-self: start; width: 22px; height: 22px; margin: 6px 6px 0 0; border: 0; border-radius: 6px;
+    background: none; color: var(--fg-dim); font: inherit; font-size: 15px; line-height: 1; opacity: 0;
+  }
+  .day:hover + .day-add, .day-add:hover, .day-add:focus-visible { opacity: 1; }
+  .day-add:hover { background: var(--bg-active); color: var(--fg); }
+  .ev {
+    position: relative; z-index: var(--z-raised);
+    display: flex; align-items: center; min-width: 0; margin: 0 4px; padding: 0 6px; border: 0; border-radius: 5px;
+    background: linear-gradient(var(--bar, var(--bg-input)), var(--bar, var(--bg-input))) var(--bg);
+    color: var(--fg); font: inherit; font-size: 11.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block;
+  }
+  .ev.before { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .ev.after { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .ev:hover { box-shadow: inset 0 0 0 1px var(--line); }
+  .week.planned .line { -webkit-line-clamp: 1; line-clamp: 1; }
   .day:focus { outline: none; }
   .grid:focus-within .day.cursor { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
   .day:active { transform: scale(0.98); }
@@ -204,6 +294,9 @@
   :global(html.mobile) .nav { flex: none; width: 40px; height: 40px; border-radius: 12px; }
   :global(html.mobile) .today-btn { height: 36px; font-size: 14px; border-radius: 10px; }
   :global(html.mobile) .grid { gap: 4px; grid-template-rows: auto repeat(6, minmax(48px, 1fr)); }
+  :global(html.mobile) .week { column-gap: 4px; grid-template-rows: minmax(0, 1fr) repeat(var(--lanes, 0), 15px) 3px; }
+  :global(html.mobile) .day-add { display: none; }
+  :global(html.mobile) .ev { margin: 0 1px; padding: 0 3px; font-size: 10px; line-height: 15px; }
   :global(html.mobile) .day:hover { background: none; }
   :global(html.mobile) .day { min-height: 0; padding: 6px 3px 14px; gap: 2px; border-radius: 10px; align-items: center; }
   :global(html.mobile) .wd { padding: 0; font-size: 11px; text-align: center; }

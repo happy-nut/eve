@@ -67,6 +67,43 @@ export default async (t) => {
   await t.ok('calendar-steady', async () => (await grid()).month === (await monthOf(t, plus(0, 1))), 'only a step past the shown days turns to the next month');
   await t.click('.calendar button.today-btn');
 
+  const on = (n) => key(new Date(today.getFullYear(), today.getMonth(), n));
+  const planned = (title) => t.page.evaluate((title) => {
+    const bars = [...document.querySelectorAll('.calendar .ev')].filter((b) => b.textContent.trim() === title).map((b) => b.getBoundingClientRect());
+    return [...document.querySelectorAll('.calendar .day[data-day]')].filter((d) => {
+      const r = d.getBoundingClientRect(), mid = r.left + r.width / 2;
+      return bars.some((b) => b.left < mid && mid < b.right && b.top >= r.top && b.bottom <= r.bottom);
+    }).map((d) => d.dataset.day);
+  }, title);
+  const fileOf = (title) => t.page.evaluate((title) => {
+    for (let i = 0; i < localStorage.length; i++) { const v = localStorage.getItem(localStorage.key(i)); if (new RegExp(`^# ${title}$`, 'm').test(v)) return v; }
+    return '';
+  }, title);
+  await t.page.hover(`.calendar .day[data-day="${on(10)}"]`);
+  await t.click(`.calendar .day-add[aria-label="New event on ${on(10)}"]`);
+  await t.page.waitForSelector('.box input', { timeout: 3000 }).catch(() => {});
+  await t.type('Dentist');
+  await t.key('Enter');
+  await t.ok('calendar-event', async () => (await planned('Dentist')).join() === on(10) && new RegExp(`^Due: ${on(10)}$`, 'm').test(await fileOf('Dentist'))
+    && /```database/.test(await fileOf('Schedule')) && !(await t.page.$('.card-page')),
+  "a day's + and a name put Dentist on the 10th, a row of a new Schedule database, the calendar staying open");
+  const mid = async (n) => { const b = await t.page.locator(`.calendar .day[data-day="${on(n)}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const a = await mid(11), b = await mid(12);
+  await t.page.mouse.move(a.x, a.y); await t.page.mouse.down();
+  await t.page.mouse.move((a.x + b.x) / 2, a.y, { steps: 4 }); await t.page.mouse.move(b.x, b.y, { steps: 4 });
+  await t.page.mouse.up();
+  await t.page.waitForSelector('.box input', { timeout: 3000 }).catch(() => {});
+  await t.type('Trip');
+  await t.key('Enter');
+  await t.ok('calendar-event', async () => (await planned('Trip')).join() === `${on(11)},${on(12)}` && new RegExp(`^Due: ${on(11)}/${on(12)}$`, 'm').test(await fileOf('Trip'))
+    && !(await t.page.$('.card-page')), 'days 11 to 12 dragged across, then a name, put Trip over both, no day opened');
+  await t.page.mouse.move(5, 5);
+  await t.shot('calendar-events');
+  await t.click('.calendar .ev:has-text("Trip")');
+  await t.ok('calendar-event', () => t.page.evaluate(() => document.querySelector('.tiptap h1')?.textContent === 'Trip'), "a click on Trip's bar opens its page");
+  await t.click('aside [data-row]:has-text("Daily")');
+  await t.click('.calendar button.today-btn');
+
   await t.key('ArrowRight');
   await t.key('Enter');
   await t.ok('calendar-day', () => t.page.evaluate((k) => document.querySelector('.card-page .tiptap')?.textContent.startsWith(k), key(tomorrow)),

@@ -13,6 +13,10 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   month buttons were not clicked).
 - `calendar-steady`: the month stays put while the cursor moves onto a day it already shows greyed (the next month's 1st in
   its last row, the last month's end in its first): only a step past the shown days, ⌘← ⌘→, ‹ › or Today turn the page.
+- `calendar-event`: the calendar draws every database row that has a date as a bar over its days, coloured by its Status. A
+  day's `+` (on hover), a drag across days, or a day's right-click `New event…` asks a `Name` and adds a row to that database
+  (with none, a new `Schedule` database; with several, a menu picks one). A click on a bar opens its page; a click on a day
+  still opens that day's note.
 - `calendar-day`: Enter (or a click) on a day opens its note floating over the calendar (`.card-page`), titled
   `2026-11-17 화요일`; what is written there shows on the day after Esc; the note is `daily-<date>`.
 - `calendar-template`: `Template` opens "every new day starts like this" with `{{date}} {{weekday}}` as its title; a
@@ -50,6 +54,9 @@ The list then reads `🗓️  Daily notes`, Plan, Groceries, Reading list. Read 
   `await t.click('.calendar button.today-btn')` comes back with the cursor on today.
 - `calendar-steady` **Steady month.** From Today, `ArrowRight` until the cursor's `data-day` is the next month's 1st → the
   month's name and the grid's 42 `data-day`s are as before; on until the cursor leaves those days → the next month's name.
+- `calendar-event` **Events.** No database yet: hover the 10th, `.day-add` → `Name`, `Dentist`, Enter → a `.ev` Dentist over
+  the 10th, its file `Due: <10th>`, a `Schedule` page with a database; the 11th's day dragged to the 12th → `Name`, `Trip`,
+  Enter → Trip over both, `Due: <11th>/<12th>`, no day's note opened; a click on Trip → its page.
 - `calendar-day` **A day.** `await t.key('Enter');` → `.card-page` with the day's title; `await t.type('Walked the dog'); await t.key('Escape');`
   The card closes, today's cell reads `Walked the dog`, and `localStorage` has `eve.notes.daily-2026-11-17`.
 - `calendar-template` `calendar-today` **Template.** `await t.click('.calendar button.tpl'); await t.type('Mood: '); await t.key('Escape');` then
