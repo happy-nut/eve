@@ -13,6 +13,7 @@ with a click, and the links follow when that note is renamed; `@` puts a day in 
   other notes' saved markdown too.
 - `link-date`: `@tomorrow` opens a calendar with that day chosen; Enter (or a day tapped) leaves a chip, saved as
   `@2026-11-18`. `@` is for days only (and `@remind`): there are no people or page mentions.
+- `link-paste-item`: an address pasted into an empty bullet or to-do is a link in that item: the item stays, no card.
 - `link-video`: a video's address pasted on an empty line plays in the note. YouTube (watch, youtu.be, shorts,
   live, embed) and Vimeo (`vimeo.com/<id>[/<hash>]`, `player.vimeo.com/video/<id>`) are the site's player
   (`.bookmark.video iframe.video-frame`), its title and address under it, saved as the bare address. A video
@@ -50,6 +51,8 @@ Preconditions: the default notes (Groceries is under Plan, so `[[Gro` has one ma
   type ` due @`, then `t.page.locator('.cal .cal-day', { hasText: /^20$/ }).first().tap()`: a chip `2026.11.20`;
   `t.page.locator('.tiptap .wikilink').first().tap()` opens Groceries, with `Plan / Groceries` in the bar.
 
+- `link-paste-item` **In a bullet.** After the videos, `- first`, Enter, then the same paste of `https://example.com/a`: a
+  `.tiptap li a` with that href in the list's second item, no `.bookmark`; saved `- first` / `- <https://example.com/a>`.
 - `link-video` **Video.** On an empty line, paste through the page: `const dt = new DataTransfer(); dt.setData('text/plain',
   'https://www.youtube.com/watch?v=aqz-KE-bpKQ'); window.__editor.view.dom.dispatchEvent(new ClipboardEvent('paste',
   { clipboardData: dt, bubbles: true, cancelable: true }))`; wait for `iframe.video-frame` and 6 s; the frame from

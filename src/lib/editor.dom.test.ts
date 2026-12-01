@@ -229,6 +229,15 @@ describe('pasting a link', () => {
     }
   });
 
+  test('in an empty bullet or to-do: a link in that item, the item kept', () => {
+    for (const [start, item] of [['- a\n- ', '- '], ['- [ ] a\n- [ ] ', '- [ ] ']]) {
+      const ed = editorWith(start);
+      ed.commands.focus('end');
+      paste(ed, URL);
+      expect(md(ed)).toBe(`${start.split('\n')[0]}\n${item}<${URL}>`);
+    }
+  });
+
   test('in a code block it is just text', () => {
     const ed = editorWith('```\ncode\n```');
     ed.commands.setTextSelection(posOf(ed, 'code', true));

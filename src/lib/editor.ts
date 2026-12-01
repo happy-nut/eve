@@ -1514,6 +1514,7 @@ export function createEditor(opts: {
         const ours = pasteIntoCode(tr, clip) || linkSelection(tr, clip) || pasteVsCode(editor, view, tr, clip) || pasteIntoOneLine(tr, clip)
           || pasteNotion(editor, view, tr, clip) || pasteMarkdownText(editor, view, tr, clip) || pastePlainLines(editor, view, tr, clip);
         if (!ours) {
+          if (URL_RE.test(clip.text) && tr.selection.empty && !clip.html.includes('data-bookmark')) return false;
           outOfEmptyItem(tr, slice.content.firstChild);
           if (!tr.docChanged) return false;
           tr.replaceSelection(slice).setMeta('uiEvent', 'paste');

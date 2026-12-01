@@ -90,4 +90,14 @@ export default async (t) => {
     && [...document.querySelectorAll('.tiptap p a')].some((a) => a.getAttribute('href') === u && a.closest('p').textContent.startsWith('watch this')), YOUTUBE)),
   'the same address pasted in a sentence stays a link in that line');
   await t.shot('in-sentence');
+  await t.key('Enter');
+  await t.type('- first');
+  await t.key('Enter');
+  await paste(t, 'https://example.com/a');
+  await t.ok('link-paste-item', () => t.page.evaluate(() => {
+    const a = [...document.querySelectorAll('.tiptap li a')].find((x) => x.getAttribute('href') === 'https://example.com/a');
+    return !!a && a.closest('ul')?.querySelectorAll('li').length === 2 && !document.querySelector('.tiptap .bookmark:not(.video)');
+  }), 'an address pasted into an empty bullet is a link in that bullet, not a card under the list');
+  await t.ok('link-paste-item', async () => (await t.markdown()).includes('- first\n- <https://example.com/a>'), 'saved as the second bullet');
+  await t.shot('in-bullet', '.tiptap ul');
 };
