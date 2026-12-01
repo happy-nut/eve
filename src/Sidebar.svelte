@@ -499,7 +499,7 @@
     flex: 1; min-width: 0; border: 0; border-radius: 6px; padding: 6px 8px;
     background: var(--bg-input); color: inherit; font: inherit; font-size: 13px; outline: none; transition: box-shadow 0.15s;
   }
-  .top input:focus { box-shadow: 0 0 0 2px var(--accent-soft), var(--glow); }
+  .top input:focus { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft), var(--glow); }
   .top input:has(+ .clear) { padding-right: 26px; }
   .clear {
     position: absolute; right: 2px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
