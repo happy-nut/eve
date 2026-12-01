@@ -167,3 +167,21 @@ test('"+" in "1 + 2", "C++" or "a+b" brings nothing up, and "+Me" offers a new p
   expect(picked).toEqual(['Meeting notes']);
   expect((ed.storage as any).markdown.getMarkdown()).toContain('see [[Meeting notes]]');
 });
+
+// a page or a link is asked for by a name: what cannot start one, or a bracket within it, puts the list away at once
+test('"+" or "[[" followed by what is no name closes its list as it is typed; a name keeps it up', async () => {
+  const after = async (opens: string, typed: string) => {
+    const { ed, open } = editor('# T\n\nsee');
+    ed.commands.focus();
+    ed.commands.setTextSelection(posOf(ed, 'see', true));
+    type(ed, opens);
+    await settle();
+    expect(open(), `${opens} brings it up`).toBe(true);
+    for (const ch of typed) { type(ed, ch); await settle(); }
+    return open();
+  };
+  for (const typed of ['1', '+', '-', '(', '!', '"']) expect(await after(' +', typed), `+${typed}`).toBe(false);
+  for (const typed of [' ', '[', ']', '(', '!', 'Me]', 'Me[']) expect(await after(' [[', typed), `[[${typed}`).toBe(false);
+  for (const typed of ['Me', '회의']) expect(await after(' +', typed), `+${typed}`).toBe(true);
+  for (const typed of ['Me', '2026 plan', '회의 노트']) expect(await after(' [[', typed), `[[${typed}`).toBe(true);
+});

@@ -219,14 +219,14 @@ export const PICKERS = {
       return !$at.parent.textBetween(0, $at.parentOffset, undefined, '￼').trim() || (/\p{L}/u.test(query) && items.length > 0);
     },
   },
-  wiki: { char: '[[', axis: 'vertical', confirm: 'always' },
-  page: { char: '+', axis: 'vertical', confirm: (p: any) => /\p{L}/u.test(p.query) && p.items.length > 0 },
+  wiki: { char: '[[', axis: 'vertical', confirm: 'always', fits: (q: string) => !q || (/^[\p{L}\p{N}]/u.test(q) && !/[[\]]/.test(q)) },
+  page: { char: '+', axis: 'vertical', confirm: (p: any) => /\p{L}/u.test(p.query) && p.items.length > 0, fits: (q: string) => !q || /^\p{L}/u.test(q) },
   date: {
     char: '@', axis: 'grid', tabPicks: true,
     confirm: (p: any) => !p.query || (p.items as { exact?: boolean }[]).some((d) => d.exact),
   },
   emoji: { char: ':', axis: 'horizontal', confirm: 'afterNavigate' },
-} as const satisfies Record<string, PickerKeys & { char: string }>;
+} as const satisfies Record<string, PickerKeys & { char: string; fits?: (query: string) => boolean }>;
 export type PickerId = keyof typeof PICKERS;
 
 export function emojiRow(uiRef: EmojiUI) {

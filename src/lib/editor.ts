@@ -1680,7 +1680,8 @@ export function createEditor(opts: {
           startOfLine: false,
           allowedPrefixes: null,
           pluginKey: WIKI_MENU,
-          allow: ({ state, range }) => WIKI_AT.getState(state) === range.from,
+          allow: ({ state, range }) => WIKI_AT.getState(state) === range.from
+            && PICKERS.wiki.fits(state.doc.textBetween(range.from + PICKERS.wiki.char.length, Math.max(range.from + PICKERS.wiki.char.length, range.to))),
           items: ({ query }) => wikiItems(query, opts.targets(), editor.state.doc.firstChild?.textContent.trim()),
           command: ({ editor, range, props }) =>
             editor
@@ -1787,7 +1788,7 @@ export function createEditor(opts: {
                 if (PAGE_AT.getState(state) !== range.from) return false;
                 const $at = state.doc.resolve(range.from);
                 if ($at.parent.type.spec.code || $at.parent.type.name === 'detailsSummary') return false;
-                if (/^\s/.test(state.doc.textBetween(range.from + 1, Math.max(range.from + 1, range.to)))) return false;
+                if (!PICKERS.page.fits(state.doc.textBetween(range.from + 1, Math.max(range.from + 1, range.to)))) return false;
                 return !menuOpen(editor, state, WIKI_MENU, DATE_MENU, SLASH_MENU);
               },
               items: ({ query }) => pageItems(query, opts.targets(), editor.state.doc.firstChild?.textContent.trim() ?? ''),
