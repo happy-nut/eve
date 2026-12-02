@@ -22,10 +22,14 @@ export const SLIDE_TURNS = [['push', 'Slide'], ['fade', 'Fade'], ['zoom', 'Zoom'
 export type SlideTurn = (typeof SLIDE_TURNS)[number][0];
 export const CODE_THEMES = Object.entries(codeThemes).map(([id, t]) => [id, t.name] as const);
 const HL = ['key', 'str', 'num', 'fn', 'var'] as const;
-/** each --hl-* a theme sets on the page, both its sets so light and dark still follow; null: app.css's own (Eve's) */
+/** each --hl-* a theme sets on the page and --code-solid, its ground when Code background is Light or Dark, both its sets so light and dark still follow; null: app.css's own (Eve's) */
 export function codeColors(id: string): Record<string, string | null> {
-  const t = (codeThemes as Record<string, { light: Record<string, string>; dark: Record<string, string> }>)[id];
-  return Object.fromEntries(HL.map((k) => [`--hl-${k}`, t && id !== 'eve' ? `light-dark(${t.light[k]}, ${t.dark[k]})` : null]));
+  const t = (codeThemes as Record<string, { light: Record<string, string>; dark: Record<string, string>; ground: { light: string; dark: string } }>)[id];
+  const own = t && id !== 'eve';
+  return {
+    ...Object.fromEntries(HL.map((k) => [`--hl-${k}`, own ? `light-dark(${t.light[k]}, ${t.dark[k]})` : null])),
+    '--code-solid': own ? `light-dark(${t.ground.light}, ${t.ground.dark})` : null,
+  };
 }
 
 interface Appearance {

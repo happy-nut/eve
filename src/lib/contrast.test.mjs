@@ -79,15 +79,23 @@ assert.deepEqual(low, [], 'text that does not stand out enough from what it sits
 // the same as app.css's ----
 const themes = JSON.parse(readFileSync(join(SRC, 'lib/codeThemes.json'), 'utf8'));
 const lowCode = [];
-for (const [id, t] of Object.entries(themes)) for (const theme of ['light', 'dark']) for (const [k, c] of Object.entries(t[theme])) {
-  // on a block in the page's theme, and on one drawn in that theme whatever the page's (--code-solid)
-  for (const ground_ of ['--code-bg', '--code-solid']) {
-    const g = ground(ground_, theme), r = ratio(over(rgba(c), g), g);
-    if (r < TEXT) lowCode.push(`${id} ${theme} ${k} ${c} on ${ground_} reads at ${r.toFixed(2)}:1`);
+const same = [];
+for (const [id, t] of Object.entries(themes)) for (const theme of ['light', 'dark']) {
+  // a block on the page's own code chip, and one with Code background set to this theme: the code theme's own ground
+  const grounds = { '--code-bg': ground('--code-bg', theme), [`${id} ground`]: rgba(t.ground?.[theme] ?? 'none') };
+  for (const [k, c] of Object.entries(t[theme])) for (const [name, g] of Object.entries(grounds)) {
+    const r = ratio(over(rgba(c), g), g);
+    if (r < TEXT) lowCode.push(`${id} ${theme} ${k} ${c} on ${name} reads at ${r.toFixed(2)}:1`);
   }
+  const fg = ratio(rgba(value('--fg', theme)), grounds[`${id} ground`]);
+  if (fg < TEXT) lowCode.push(`${id} ${theme} --fg on its ground reads at ${fg.toFixed(2)}:1`);
+  const apart = Math.hypot(...grounds['--code-bg'].slice(0, 3).map((x, i) => x - grounds[`${id} ground`][i]));
+  if (apart < 6) same.push(`${id} ${theme}: ${t.ground[theme]} is the page's own code chip`);
 }
 assert.deepEqual(lowCode, [], 'a code colour theme hard to read (lib/codeThemes.json)');
+assert.deepEqual(same, [], 'Code background set to the page\'s theme looks just as Follow theme does: nothing changes when it is picked');
 for (const k of ['key', 'str', 'num', 'fn', 'var']) assert.equal(`light-dark(${themes.eve.light[k]}, ${themes.eve.dark[k]})`, raw[`--hl-${k}`], `Eve's own --hl-${k} as app.css has it`);
+assert.equal(`light-dark(${themes.eve.ground.light}, ${themes.eve.ground.dark})`, raw['--code-solid'], `Eve's own ground as app.css's --code-solid`);
 
 // ---- the accent drawn as words or an icon: --accent-text ----
 const files = (dir) => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : [p]; });
