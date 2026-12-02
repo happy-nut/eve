@@ -24,6 +24,20 @@ export default async (t) => {
   await t.ok('settings-open', async () => (await t.page.locator(dialog).isVisible()) && (await selectedTab(t)) === 'General', 'the sidebar gear opens Settings on General too');
 
   await t.click(`${dialog} button[role="tab"]:has-text("Shortcuts")`);
+  const rows = () => t.page.evaluate((d) => [...document.querySelectorAll(`${d} .row .label`)].map((l) => l.textContent.trim()), dialog);
+  const every = (await rows()).length;
+  await t.click(`${dialog} input[aria-label="Search shortcuts"]`);
+  await t.type('italic');
+  await t.ok('settings-find', async () => (await rows()).join() === 'Italic', 'typing italic leaves the Italic row alone');
+  await t.click(`${dialog} button[aria-label="Find by keys"]`);
+  await t.key(`${t.mod}+b`);
+  await t.ok('settings-find', async () => (await rows()).join() === 'Bold' && (await t.page.inputValue(`${dialog} input[aria-label="Search shortcuts"]`)) === (t.mod === 'Meta' ? '⌘B' : 'Ctrl+B'),
+    'with Find by keys on, pressing command B shows the field ⌘B and only the Bold row');
+  await t.shot('find-by-keys');
+  await t.key(`${t.mod}+j`);
+  await t.ok('settings-find', () => t.page.evaluate((d) => /No shortcut uses/.test(document.querySelector(`${d} .none`)?.textContent ?? ''), dialog), 'an unbound combo says no shortcut uses it');
+  await t.key('Escape');
+  await t.ok('settings-find', async () => (await t.page.locator(dialog).isVisible()) && (await rows()).length === every, 'escape leaves key search, every row back, Settings still open');
   const row = `${dialog} .row:has(.label:text-is("Search notes"))`;
   await t.click(`${row} .chip`);
   await t.key(`${t.mod}+n`);

@@ -24,6 +24,21 @@
   let recording = $state<string | null>(null);
   let conflict = $state<{ id: string; keys: string; with: string; bare?: boolean } | null>(null);
   let tab = $state<'general' | 'appearance' | 'sync' | 'shortcuts'>('general');
+  let findWords = $state('');
+  let findKeys = $state<string | null>(null);
+  let byKeys = $state(false);
+  let findEl = $state<HTMLInputElement | null>(null);
+  const found = (a: { label: string; keys?: string | null }) => {
+    if (findKeys) return a.keys === findKeys;
+    const w = findWords.trim().toLowerCase();
+    return !w || a.label.toLowerCase().includes(w) || prettyKeys(a.keys ?? '').toLowerCase().includes(w);
+  };
+  function keysMode(on: boolean) {
+    byKeys = on;
+    findKeys = null;
+    findWords = '';
+    if (on) { recording = null; conflict = null; findEl?.focus(); }
+  }
   let notesPath = $state('');
   let launchAtLogin = $state(false);
   let dockHidden = $state(dock.hidden);
@@ -104,6 +119,14 @@
     recording = null; conflict = null;
   }
   function onKey(e: KeyboardEvent) {
+    if (byKeys) {
+      if (e.key === 'Tab') { byKeys = false; ui.layers.trapTab(e); return; }
+      e.preventDefault();
+      if (e.key === 'Escape') { keysMode(false); return; }
+      if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) { findKeys = null; return; }
+      findKeys = eventToKeys(e) || findKeys;
+      return;
+    }
     if (recording) {
       e.preventDefault(); e.stopPropagation();
       if (e.key === 'Escape') { recording = null; conflict = null; return; }
@@ -136,7 +159,7 @@
   const swallowKeysWhileRecording = () =>
     claimKeys('global', { '*': (e) => { onKey(e); e.stopPropagation(); return true; } }, { capture: true, whileTop: 'settings', priority: PRIORITY.record, composing: true });
   $effect(() => {
-    if (recording) return swallowKeysWhileRecording();
+    if (recording || byKeys) return swallowKeysWhileRecording();
   });
 
   function resetLook() {
@@ -161,10 +184,21 @@
     {#if tab === 'shortcuts'}
       <p class="lead">Click a key chip, then press the new combination. Esc cancels. Changes apply instantly.</p>
       {#if hotkeyError}<p class="alert">System hotkey failed: {hotkeyError}</p>{/if}
-      {#each groups as g}
+      <div class="find">
+        <input class="q" bind:this={findEl} aria-label="Search shortcuts" spellcheck="false" readonly={byKeys}
+          placeholder={byKeys ? 'Press the keys…' : 'Search by name, or press the keys with the button beside'}
+          value={byKeys ? (findKeys ? prettyKeys(findKeys) : '') : findWords}
+          oninput={(e) => (findWords = e.currentTarget.value)} onblur={() => (byKeys = false)} />
+        <button class="icon" class:on={byKeys} aria-label="Find by keys" aria-pressed={byKeys} title="Find by pressing the keys"
+          onmousedown={(e) => e.preventDefault()} onclick={() => keysMode(!byKeys)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="5" width="16" height="10" rx="2" /><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M7 11.8h6" /></svg></button>
+      </div>
+      {#if !shortcuts.actions.some(found)}
+        <p class="none">{#if findKeys}No shortcut uses <Keys keys={findKeys} />{:else}No shortcut matches “{findWords.trim()}”{/if}</p>
+      {/if}
+      {#each groups.filter((g) => shortcuts.actions.some((a) => a.scope === g.scope && found(a))) as g}
         <h3>{g.label}</h3>
         <div class="card">
-          {#each shortcuts.actions.filter((a) => a.scope === g.scope) as a (a.id)}
+          {#each shortcuts.actions.filter((a) => a.scope === g.scope && found(a)) as a (a.id)}
             <div class="row">
               <span class="label">{a.label}</span>
               <button class="chip" class:rec={recording === a.id} class:bad={conflict?.id === a.id} onclick={() => { recording = a.id; conflict = null; }}>
@@ -545,6 +579,14 @@
 
   .body { padding: 0 14px 16px; overflow-y: auto; font-size: 13px; }
   .lead { color: var(--fg-dim); font-size: 12.5px; margin: 6px 4px 2px; }
+  .find { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; }
+  .find .q {
+    flex: 1; min-width: 0; max-width: none; font: inherit; font-size: 13px; padding: 6px 10px; border: 0; border-radius: 8px; outline: none;
+    background: var(--bg-pop); color: var(--fg); box-shadow: 0 0 0 0.5px var(--line);
+  }
+  .find .q:focus { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft); }
+  .find .icon { width: 32px; height: 30px; display: grid; place-items: center; }
+  .none { color: var(--fg-dim); font-size: 13px; margin: 18px 6px; }
   h3 { font-size: 12px; font-weight: 600; color: var(--fg-dim); margin: 18px 6px 6px; }
 
   .card { background: var(--bg-input); border-radius: 10px; padding: 0 12px; }

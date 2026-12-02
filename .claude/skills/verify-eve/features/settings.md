@@ -11,6 +11,9 @@ picks a light or dark look that stays after the app is opened again.
   one no longer does, and both hold after a reload.
 - `settings-conflict`: a combo already bound is refused with "⌘N is already used by “New note”", and the chip keeps
   waiting.
+- `settings-find`: Shortcuts → `Search shortcuts` narrows the rows to those whose name (or keys) has the words typed; its ⌨
+  (`Find by keys`) takes the next combo pressed instead, shows it in the field and leaves only the rows bound to it (none:
+  "No shortcut uses ⌘J"); Esc leaves key search with every row back, a second Esc closes Settings.
 - `settings-theme`: Appearance → Theme → Dark darkens the whole window at once; ⌘⇧L flips dark / light; the choice is
   kept over a reload.
 - `settings-slider`: Appearance → Text's sliders (`Slider.svelte`: Size 12–28 px, Weight Light–Semibold (300–600, the title, headings and bold the same steps over it), Line height 1.2–2.2, Width
@@ -35,6 +38,9 @@ Preconditions: the default three notes. Run: `node .claude/skills/verify-eve/dri
   The General tab is up over a dimmed app. The gear: `await t.click('aside button[aria-label="Settings"]');`. Phone
   (`--phone`): `await t.click('button[aria-label="Back"]:visible'); await t.page.locator('button[aria-label="Settings"]:visible').tap();`
   shows General, Appearance, Sync full screen, no Shortcuts.
+- `settings-find` **Find.** In Shortcuts: click `input[aria-label="Search shortcuts"]`, type `italic` → the Italic row alone;
+  `button[aria-label="Find by keys"]`, `` `${t.mod}+b` `` → the field reads ⌘B, the Bold row alone; `` `${t.mod}+j` `` →
+  `.none` "No shortcut uses ⌘J"; Escape → every row back, Settings open.
 - `settings-conflict` `settings-rebind` **Conflict, then rebind.**
   ```js
   await t.click('[role="dialog"] button[role="tab"]:has-text("Shortcuts")');
