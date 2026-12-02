@@ -253,7 +253,7 @@
     margin: 0; align-self: flex-start; pointer-events: none; user-select: none;
   }
   .slide.first { align-self: center; }
-  .slide.first > :global(h1:first-child) { font-size: 2.6em; font-weight: 700; line-height: 1.12; letter-spacing: -0.025em; margin-bottom: 0.35em; }
+  .slide.first > :global(:is(p, h1, h2, h3, h4, h5, h6):first-child) { font-size: 2.6em; font-weight: 700; line-height: 1.12; letter-spacing: -0.025em; margin-bottom: 0.35em; }
   .slide.hidden { visibility: hidden; }
   .slide:not(.first) { padding-top: 1em; margin-top: -1em; }
   .slide > :global(:is(.again, .crumbs)) { position: relative; top: calc(var(--font-size) * -0.6); }

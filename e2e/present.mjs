@@ -200,6 +200,19 @@ try {
     await p2.close();
   }
   console.log('ok   a diagram a slide of its own, as big as it goes; a table the slide\'s width; inline code clear of the next line; ⌥⌘↩ from the caret');
+  {
+    const p3 = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await p3.addInitScript(() => { localStorage.clear(); localStorage.setItem('eve.notes.p', '---\nid: p\nupdated: 1\ndeleted: false\norder: 0\n---\nPlain title\n\nWhat this is about.\n\n## Next\n\nMore.\n'); });
+    await p3.goto(URL_);
+    await p3.waitForSelector('.tiptap p');
+    await p3.click('.note-more');
+    await p3.getByRole('menuitem', { name: 'Present' }).click();
+    await p3.waitForSelector('.present .slide p');
+    const plain = await p3.evaluate(() => { const s = document.querySelector('.present .slide'); return parseFloat(getComputedStyle(s.firstElementChild).fontSize) / parseFloat(getComputedStyle(s).fontSize); });
+    assert.ok(plain >= 2.5 && plain <= 2.7, `a title written without # a cover's title too, as the note shows it (${plain.toFixed(2)}× the slide's words)`);
+    await p3.close();
+  }
+  console.log('ok   a title written as a plain first line is the cover\'s title');
 } finally {
   await browser.close();
   await server?.close();
