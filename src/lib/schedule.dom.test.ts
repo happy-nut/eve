@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
-import { plannedIn, scheduleBody, sourceOf } from './schedule';
+import { eventsOf, plannedIn, scheduleBody, sourceOf } from './schedule';
+import { hoursOf } from './database';
 import type { PropValue } from './notes.svelte';
 
 const db = (schema: object) => `# Work\n\n\`\`\`database\n${JSON.stringify(schema)}\n\`\`\`\n`;
@@ -29,4 +30,29 @@ test("a schedule's rows with a day or a span are planned, coloured by their Stat
 test('a new Schedule page is a database shown as a calendar by Due', () => {
   expect(sourceOf({ id: 's', body: scheduleBody() })).toEqual({ id: 's', date: 'Due', status: 'Status' });
   expect(scheduleBody()).toMatch(/^# Schedule\n/);
+});
+
+test('days picked one by one become one event for each run of days in a row', () => {
+  const made = eventsOf({ name: 'Trip', days: ['2026-12-11', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-31', '2027-01-01'] });
+  expect(made.map((m) => m.value)).toEqual(['2026-12-03/2026-12-05', '2026-12-11', '2026-12-31/2027-01-01']);
+  expect(made.every((m) => m.reminder === null)).toBe(true);
+});
+
+test('an event with hours keeps them in its date, and is planned on its days the same', () => {
+  const [one, two] = eventsOf({ name: 'Dentist', days: ['2026-12-09', '2026-12-10'], time: { start: '09:30', end: '10:15' } });
+  expect(one.value).toBe('2026-12-09T09:30/2026-12-10T10:15');
+  expect(two).toBeUndefined();
+  expect(hoursOf(one.value)).toEqual({ start: '09:30', end: '10:15' });
+  expect(hoursOf('2026-12-09')).toBeNull();
+  const planned = plannedIn([sourceOf(work)!], [{ id: 'a', parent: 'w', deleted: false, props: { Start: one.value } }]);
+  expect(planned.map((p) => [p.span.start, p.span.end, p.hours?.start])).toEqual([['2026-12-09', '2026-12-10', '09:30']]);
+});
+
+test('a reminder rings before the start of each event: at its hour, or at 9:00 on a day without one', () => {
+  expect(eventsOf({ name: 'Call', days: ['2026-12-09'], time: { start: '09:30', end: '10:00' }, remindMinutesBefore: 10 }).map((m) => m.reminder))
+    .toEqual(['@2026-12-09 09:20 ⏰']);
+  expect(eventsOf({ name: 'Trip', days: ['2026-12-01', '2026-12-03', '2026-12-04'], remindMinutesBefore: 0 }).map((m) => m.reminder))
+    .toEqual(['@2026-12-01 09:00 ⏰', '@2026-12-03 09:00 ⏰']);
+  expect(eventsOf({ name: 'Rent', days: ['2026-12-01'], time: { start: '00:10', end: '01:00' }, remindMinutesBefore: 1440 }).map((m) => m.reminder))
+    .toEqual(['@2026-11-30 00:10 ⏰']);
 });

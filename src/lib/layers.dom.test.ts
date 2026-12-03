@@ -39,6 +39,7 @@ const OPENERS = {
   history: () => ui.openHistory('n1'),
   present: () => ui.openPresent(note),
   search: () => { own.search = true; ui.searching(() => (own.search = false)); },
+  event: () => void ui.newEvent(['2026-12-03'], '', []),
 } satisfies Record<LayerId, () => void>;
 const IDS = Object.keys(OPENERS) as LayerId[];
 
@@ -47,7 +48,7 @@ const SHOWN: Record<LayerId, () => boolean> = {
   photo: () => !!ui.photo, math: () => own.math, sheet: () => own.sheet, emoji: () => !!ui.emoji, menu: () => !!ui.menu,
   confirm: () => !!ui.pending, diagramView: () => ui.diagramView !== null, find: () => ui.find, pdf: () => !!ui.pdf,
   card: () => !!ui.card, settings: () => own.settings, trash: () => ui.trash, history: () => ui.historyOf !== null, present: () => !!ui.present,
-  search: () => own.search,
+  search: () => own.search, event: () => !!ui.eventReq,
 };
 
 /** opened, the keyboard goes into it as its component takes it (a button of its own DOM), which leaves the page as

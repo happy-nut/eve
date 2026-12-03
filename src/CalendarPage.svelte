@@ -11,9 +11,9 @@
   import { ui, under } from './lib/ui.svelte';
   import { dailyId, dayKey, keyOfDaily, monthGrid } from './lib/daily';
   import { monthName, shiftDays, shiftMonths } from './lib/date';
-  import { spanValue, weekBars, type Span } from './lib/database';
+  import { weekBars, type Span } from './lib/database';
   import { followPointer } from './lib/followPointer';
-  import { plannedIn, scheduleBody, sourceOf, type Planned } from './lib/schedule';
+  import { eventsOf, plannedIn, scheduleBody, sourceOf, type Planned } from './lib/schedule';
   import { titleOf, type Note } from './lib/notes.svelte';
   import Icon from './Icon.svelte';
 
@@ -48,7 +48,8 @@
   const title = $derived(monthName(`${shown}-01`));
   const weeks = $derived(Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7)));
   const sources = $derived(notes.pages.flatMap((p) => sourceOf(p) ?? []));
-  const planned = $derived(plannedIn(sources, notes.all));
+  const shownSources = $derived(sources.filter((s) => !notes.calendar.hidden.includes(s.id)));
+  const planned = $derived(plannedIn(shownSources, notes.all));
   const barsOf = (week: readonly { key: string }[]) => weekBars(planned, (p: Planned<Note>) => p.span, week.map((c) => c.key));
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 8, 27 + i).toLocaleDateString(undefined, { weekday: 'short' }));
 
@@ -76,25 +77,32 @@
   }
   function dayMenu(e: MouseEvent, key: string) {
     e.preventDefault();
-    const day = e.currentTarget as HTMLElement;
     ui.openMenu(e, [
-      { label: 'New event…', run: () => void newEvent({ start: key, end: key }, day) },
+      { label: 'New event…', run: () => void newEvent({ start: key, end: key }) },
       ...(lines.has(key) ? [{ label: 'Delete', danger: true, run: () => void remove(key) }] : []),
     ]);
   }
 
-  function pickSchedule(anchor: HTMLElement): Promise<string | null> {
-    return new Promise((done) => ui.openMenu(under(anchor),
-      sources.map((s) => ({ label: `Add to ${titleOf(notes.all.find((n) => n.id === s.id)!)}`, run: () => done(s.id) })), () => done(null)));
-  }
-  async function newEvent(span: Span, anchor: HTMLElement) {
-    const into = sources.length > 1 ? await pickSchedule(anchor) : sources[0]?.id ?? '';
-    const name = into === null ? null : await ui.prompt('Name', '');
-    if (into !== null && name !== null) {
-      const id = into || notes.addImported(scheduleBody()).id;
-      notes.addRow(id, name.trim() || 'Untitled', { [sources.find((s) => s.id === id)?.date ?? 'Due']: spanValue(span) });
+  const scheduleName = (id: string) => titleOf(notes.all.find((n) => n.id === id)!);
+  async function newEvent(span: Span) {
+    const days: string[] = [];
+    for (let d = span.start; d <= span.end; d = shiftDays(d, 1)) days.push(d);
+    const into = shownSources[0]?.id ?? sources[0]?.id ?? '';
+    const e = await ui.newEvent(days, into, sources.map((s) => ({ id: s.id, label: scheduleName(s.id) })));
+    if (e) {
+      const id = e.into || notes.addImported(scheduleBody()).id;
+      const date = sources.find((s) => s.id === id)?.date ?? 'Due';
+      for (const ev of eventsOf(e)) notes.addRow(id, e.name, { [date]: ev.value }, ev.reminder ?? '');
+      if (notes.calendar.hidden.includes(id)) notes.setCalendar({ hidden: notes.calendar.hidden.filter((h) => h !== id) });
     }
     void moveTo(cursor);
+  }
+  function showMenu(anchor: HTMLElement) {
+    const hidden = notes.calendar.hidden;
+    ui.openMenu(under(anchor), sources.map((s) => ({
+      label: scheduleName(s.id), checked: !hidden.includes(s.id),
+      run: () => notes.setCalendar({ hidden: hidden.includes(s.id) ? hidden.filter((h) => h !== s.id) : [...hidden, s.id] }),
+    })));
   }
   const openEvent = (n: Note) => { notes.currentId = n.id; };
 
@@ -105,7 +113,6 @@
     document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('.calendar .day[data-day]')).find((el) => el && grid.contains(el))?.dataset.day ?? null;
   function pressDay(e: PointerEvent, from: string) {
     if (e.button !== 0 || e.pointerType === 'touch') return;
-    const pressed = e.currentTarget as HTMLElement;
     making = { from, to: from };
     followPointer({
       press: e,
@@ -116,7 +123,7 @@
         if (!m || m.to === m.from) return;
         dragged = true;
         setTimeout(() => (dragged = false));
-        void newEvent(m.from < m.to ? { start: m.from, end: m.to } : { start: m.to, end: m.from }, pressed);
+        void newEvent(m.from < m.to ? { start: m.from, end: m.to } : { start: m.to, end: m.from });
       },
       cancel: () => { making = null; },
     });
@@ -167,9 +174,18 @@
   <div class="bar" onkeydown={(e) => { if (e.key.startsWith('Arrow')) onKey(e); }}>
     <span class="month">{title}</span>
     <span class="gap"></span>
-    <button class="tpl" onclick={ontemplate} data-tip="What a new day starts as">
+    <button class="tool add-event" onclick={() => void newEvent({ start: cursor, end: cursor })}>
+      <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+      Event
+    </button>
+    {#if sources.length}
+      <button class="tool shown" aria-label="Schedules shown" data-tip="Schedules shown here" onclick={(e) => showMenu(e.currentTarget)}>
+        <svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>
+      </button>
+    {/if}
+    <button class="tpl" onclick={ontemplate} aria-label="Template" data-tip="What a new day starts as">
       <svg viewBox="0 0 16 16"><path d="M4 1.5h5L12.5 5v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2.5a1 1 0 0 1 1-1z"/><path d="M9 1.5V5h3.5M5.5 8.5h5M5.5 11h3"/></svg>
-      Template
+      <span class="word">Template</span>
     </button>
     <button class="nav" aria-label="Previous month" data-tip="Previous month" data-keys="Mod-ArrowLeft" onclick={() => moveTo(shiftMonth(-1), true, true)}><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
     <button class="today-btn" onclick={() => moveTo(today, true, true)}>Today</button>
@@ -190,13 +206,13 @@
             {#if lines.get(c.key)}<span class="line">{lines.get(c.key)}</span>{/if}
           </button>
           <button class="day-add" style:grid-column={i + 1} tabindex="-1" aria-label="New event on {c.key}"
-            onclick={(e) => void newEvent({ start: c.key, end: c.key }, e.currentTarget)}>+</button>
+            onclick={() => void newEvent({ start: c.key, end: c.key })}>+</button>
         {/each}
         {#each bars as b (b.row.row.id)}
           <button class="ev" class:before={b.before} class:after={b.after} tabindex="-1"
             style:grid-column="{b.from + 1} / {b.to + 2}" style:grid-row={b.lane + 2} style:--bar={b.row.tag ? `var(--tag-${b.row.tag})` : null}
             aria-label="{titleOf(b.row.row)}, {b.span.end > b.span.start ? `${b.span.start} – ${b.span.end}` : b.span.start}"
-            onclick={() => openEvent(b.row.row)}>{titleOf(b.row.row)}</button>
+            onclick={() => openEvent(b.row.row)}>{#if b.row.hours && !b.before}<span class="at">{b.row.hours.start}</span>{/if}{titleOf(b.row.row)}</button>
         {/each}
       </div>
     {/each}
@@ -216,19 +232,22 @@
     font: inherit; font-size: 1.9em; font-weight: 700; letter-spacing: -0.02em;
   }
   .bar { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }
-  .month { font-size: 15px; font-weight: 600; color: var(--fg); }
+  .month { font-size: 15px; font-weight: 600; color: var(--fg); white-space: nowrap; }
   .gap { flex: 1; }
   .nav, .today-btn {
     height: 30px; border: 0; border-radius: 8px; background: none; color: var(--fg-dim); font: inherit; font-size: 13px;
     display: inline-flex; align-items: center; justify-content: center; transition: background 0.12s, color 0.12s;
   }
   .nav { width: 30px; }
-  .tpl {
+  .tpl, .tool {
     height: 30px; padding: 0 10px 0 8px; margin-right: 8px; border: 0; border-radius: 8px; background: none; color: var(--fg-dim);
     font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 5px;
   }
-  .tpl:hover { background: var(--bg-hover); color: var(--fg); }
-  :global(html.mobile) .tpl { height: 36px; font-size: 14px; margin-right: 2px; }
+  .tpl:hover, .tool:hover { background: var(--bg-hover); color: var(--fg); }
+  .tool { margin-right: 0; }
+  .tool.shown { padding: 0 8px; }
+  :global(html.mobile) .tpl .word { display: none; }
+  :global(html.mobile) .tpl, :global(html.mobile) .tool { height: 36px; font-size: 14px; margin-right: 2px; }
   .today-btn { padding: 0 12px; background: var(--bg-input); color: var(--fg); font-weight: 500; margin: 0 4px; }
   .nav:hover, .today-btn:hover { background: var(--bg-active); color: var(--fg); }
   svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -263,6 +282,7 @@
     background: linear-gradient(var(--bar, var(--bg-input)), var(--bar, var(--bg-input))) var(--bg);
     color: var(--fg); font: inherit; font-size: 11.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block;
   }
+  .ev .at { margin-right: 4px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
   .ev.before { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .ev.after { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .ev:hover { box-shadow: inset 0 0 0 1px var(--line); }

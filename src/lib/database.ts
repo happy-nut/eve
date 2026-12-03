@@ -75,7 +75,11 @@ export function shown(v: PropValue | undefined, type: PropType): string {
   if (v === undefined) return '';
   if (type === 'relation') return linksIn(v).join(', ');
   if (Array.isArray(v)) return v.join(', ');
-  if (type === 'date') { const s = spanOf(v); return s && s.end > s.start ? `${s.start} → ${s.end}` : v; }
+  if (type === 'date') {
+    const s = spanOf(v), h = hoursOf(v);
+    if (s && h) return s.end > s.start ? `${s.start} ${h.start} → ${s.end} ${h.end}` : `${s.start} ${h.start} – ${h.end}`;
+    return s && s.end > s.start ? `${s.start} → ${s.end}` : v;
+  }
   return type === 'checkbox' ? (v === 'true' ? '✓' : '') : v;
 }
 export const asList = (v: PropValue | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : v ? [v] : []);
@@ -132,7 +136,21 @@ export function spanOf(v: PropValue | undefined): Span | null {
   const end = DAY.exec(b)?.[0] ?? start;
   return end < start ? { start: end, end: start } : { start, end };
 }
-export const spanValue = ({ start, end }: Span): string => (end > start ? `${start}/${end}` : start);
+/** a span's start and end hours, when its value gives them (`2026-11-03T09:30/2026-11-03T10:00`) */
+export interface Hours { readonly start: string; readonly end: string }
+const HOURS = /T(\d{2}:\d{2})/;
+export function hoursOf(v: unknown): Hours | null {
+  if (typeof v !== 'string') return null;
+  const [a, b = a] = v.split('/');
+  const start = HOURS.exec(a)?.[1], end = HOURS.exec(b)?.[1];
+  return start ? { start, end: end ?? start } : null;
+}
+/** `was`: the value it replaces, whose hours it keeps (a bar moved to other days is at the same hours) */
+export function spanValue({ start, end }: Span, was?: PropValue): string {
+  const h = hoursOf(was);
+  if (h) return `${start}T${h.start}/${end}T${h.end}`;
+  return end > start ? `${start}/${end}` : start;
+}
 const utc = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 export const daysBetween = (a: string, b: string): number => Math.round((utc(b) - utc(a)) / 86_400_000);
 export function moved(s: Span, edge: Edge, by: number): Span {

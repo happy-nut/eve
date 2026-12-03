@@ -14,9 +14,17 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
 - `calendar-steady`: the month stays put while the cursor moves onto a day it already shows greyed (the next month's 1st in
   its last row, the last month's end in its first): only a step past the shown days, ⌘← ⌘→, ‹ › or Today turn the page.
 - `calendar-event`: the calendar draws every database row that has a date as a bar over its days, coloured by its Status. A
-  day's `+` (on hover), a drag across days, or a day's right-click `New event…` asks a `Name` and adds a row to that database
-  (with none, a new `Schedule` database; with several, a menu picks one). A click on a bar opens its page; a click on a day
-  still opens that day's note.
+  day's `+` (on hover), a drag across days, or a day's right-click `New event…` opens the New event sheet on those days; a
+  name and Enter add a row to that database (with none, a new `Schedule` database). A click on a bar opens its page; a click
+  on a day still opens that day's note.
+- `calendar-event-sheet`: the bar's `+ Event` (on a phone too) opens the New event sheet (`.event-sheet`) on the cursor's
+  day: a name, a month where a tap puts a day in or takes it out and a drag paints over many, `All day` off for a start and
+  an end hour, `Remind` (at the start, 10 / 30 minutes, an hour or a day before; all day: 9:00 on the day or the day before),
+  and `In` for the database when there are several. Each run of days in a row is one row, `Due: 2026-12-15T09:30/2026-12-17T10:00`,
+  its reminder an `@2026-12-15 09:20 ⏰` line in its page (rung by the Mac and the phone as any reminder); `Add 2 events` says
+  how many. A bar with hours reads `09:30 Standup`.
+- `calendar-shown`: the bar's eye (`Schedules shown here`) lists every database with a date, ticked when shown; one
+  unticked leaves the calendar on every device (kept on the calendar's own page as `Hidden schedules`).
 - `calendar-day`: Enter (or a click) on a day opens its note floating over the calendar (`.card-page`), titled
   `2026-11-17 화요일`; what is written there shows on the day after Esc; the note is `daily-<date>`.
 - `calendar-template`: `Template` opens "every new day starts like this" with `{{date}} {{weekday}}` as its title; a

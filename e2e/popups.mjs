@@ -241,6 +241,13 @@ async function newNote(page, mobile) {
   await page.getByText('Appearance', { exact: true }).click();
   await page.waitForTimeout(300);
   for (const label of ['Theme', 'Editor font', 'Code colors']) await dropdown(`a setting's choices (${label})`, () => page.locator(`button.select[aria-label="${label}"]`).click());
+  await page.getByText('General', { exact: true }).click();
+  await page.locator(':has(> .label:has-text("Daily notes")) input.switch').first().click();
+  await page.keyboard.press('Escape');
+  await page.click('aside [data-row]:has-text("Daily")');
+  await page.click('.calendar button.add-event');
+  await page.waitForSelector('.event-sheet .ename');
+  await dropdown("a new event's Remind", () => page.locator('.event-sheet button.select[aria-label="Remind"]').click());
   await page.close();
 }
 

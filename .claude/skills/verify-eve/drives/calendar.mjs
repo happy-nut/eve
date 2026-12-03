@@ -81,7 +81,7 @@ export default async (t) => {
   }, title);
   await t.page.hover(`.calendar .day[data-day="${on(10)}"]`);
   await t.click(`.calendar .day-add[aria-label="New event on ${on(10)}"]`);
-  await t.page.waitForSelector('.box input', { timeout: 3000 }).catch(() => {});
+  await t.page.waitForSelector('.event-sheet .ename', { timeout: 3000 }).catch(() => {});
   await t.type('Dentist');
   await t.key('Enter');
   await t.ok('calendar-event', async () => (await planned('Dentist')).join() === on(10) && new RegExp(`^Due: ${on(10)}$`, 'm').test(await fileOf('Dentist'))
@@ -92,7 +92,7 @@ export default async (t) => {
   await t.page.mouse.move(a.x, a.y); await t.page.mouse.down();
   await t.page.mouse.move((a.x + b.x) / 2, a.y, { steps: 4 }); await t.page.mouse.move(b.x, b.y, { steps: 4 });
   await t.page.mouse.up();
-  await t.page.waitForSelector('.box input', { timeout: 3000 }).catch(() => {});
+  await t.page.waitForSelector('.event-sheet .ename', { timeout: 3000 }).catch(() => {});
   await t.type('Trip');
   await t.key('Enter');
   await t.ok('calendar-event', async () => (await planned('Trip')).join() === `${on(11)},${on(12)}` && new RegExp(`^Due: ${on(11)}/${on(12)}$`, 'm').test(await fileOf('Trip'))
@@ -103,6 +103,48 @@ export default async (t) => {
   await t.ok('calendar-event', () => t.page.evaluate(() => document.querySelector('.tiptap h1')?.textContent === 'Trip'), "a click on Trip's bar opens its page");
   await t.click('aside [data-row]:has-text("Daily")');
   await t.click('.calendar button.today-btn');
+
+  const [p1, p2, p3] = today.getDate() < 12 ? [15, 17, 20] : [3, 5, 8];
+  await t.click('.calendar button.add-event');
+  await t.page.waitForSelector('.event-sheet .ename', { timeout: 3000 });
+  await t.type('Standup');
+  const sheetDay = async (n) => { const b = await t.page.locator(`.event-sheet .eday[data-day="${on(n)}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  await t.click(`.event-sheet .eday[data-day="${key(today)}"]`);
+  const s1 = await sheetDay(p1), s2 = await sheetDay(p2);
+  await t.page.mouse.move(s1.x, s1.y); await t.page.mouse.down();
+  await t.page.mouse.move(s2.x, s2.y, { steps: 5 }); await t.page.mouse.up();
+  await t.click(`.event-sheet .eday[data-day="${on(p3)}"]`);
+  const selected = () => t.page.evaluate(() => [...document.querySelectorAll('.event-sheet .eday.on')].map((d) => d.dataset.day).join());
+  await t.ok('calendar-event-sheet', async () => (await selected()) === [on(p1), on(p1 + 1), on(p2), on(p3)].join(),
+    'Event opens a sheet on the day the cursor is on; a tap takes that day out, a drag across three days and a tap on a fourth put them in');
+  await t.click('.event-sheet input.switch');
+  await t.page.fill('.event-sheet input[aria-label="Starts"]', '09:30');
+  await t.page.fill('.event-sheet input[aria-label="Ends"]', '10:00');
+  await t.click('.event-sheet button[aria-label="Remind"]');
+  await t.click('[role="option"]:has-text("10 minutes before")');
+  await t.shot('event-sheet');
+  await t.ok('calendar-event-sheet', () => t.page.evaluate(() => document.querySelector('.event-sheet .actions .primary')?.textContent === 'Add 2 events'),
+    'two runs of days read Add 2 events');
+  await t.click('.event-sheet .actions .primary');
+  const standups = () => t.page.evaluate(() => {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) { const v = localStorage.getItem(localStorage.key(i)); if (/^# Standup$/m.test(v)) out.push(v); }
+    return out.map((v) => `${/^Due: (.*)$/m.exec(v)?.[1]} ${/@\S+ \S+ ⏰/.exec(v)?.[0] ?? ''}`).sort();
+  });
+  await t.ok('calendar-event-sheet', async () => (await standups()).join('|') === `${on(p1)}T09:30/${on(p2)}T10:00 @${on(p1)} 09:20 ⏰|${on(p3)}T09:30/${on(p3)}T10:00 @${on(p3)} 09:20 ⏰`
+    && !(await t.page.$('.event-sheet')),
+  'Add made one Standup over three days and one on a fourth, 9:30 to 10:00, each with a reminder at 9:20 in its page');
+  await t.ok('calendar-event-sheet', async () => (await planned('09:30Standup')).join() === [on(p1), on(p1 + 1), on(p2), on(p3)].join(),
+    'the bars read 09:30 Standup over those days');
+  await t.shot('event-hours');
+
+  await t.click('.calendar button.shown');
+  await t.click('.menu button[role="menuitem"]:has-text("Schedule")');
+  await t.ok('calendar-shown', async () => (await t.page.$$('.calendar .ev')).length === 0,
+    'Schedule unticked under Schedules shown here takes its bars off the calendar');
+  await t.click('.calendar button.shown');
+  await t.click('.menu button[role="menuitem"]:has-text("Schedule")');
+  await t.ok('calendar-shown', async () => (await planned('Dentist')).join() === on(10), 'ticked again, they are back');
 
   await t.key('ArrowRight');
   await t.key('Enter');

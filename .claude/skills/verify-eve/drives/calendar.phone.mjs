@@ -14,6 +14,19 @@ export default async (t) => {
   }), 'the Daily notes row opens the calendar across the whole phone screen, the list gone');
   await t.shot('calendar');
 
+  await t.page.tap('.calendar button.add-event');
+  await t.page.waitForSelector('.event-sheet .eday', { timeout: 3000 });
+  const days = await t.page.$$eval('.event-sheet .eday:not(.out)', (ds) => ds.map((d) => d.dataset.day));
+  const others = days.filter((d) => d !== todayKey()).slice(0, 2);
+  for (const d of others) await t.page.tap(`.event-sheet .eday[data-day="${d}"]`);
+  await t.ok('calendar-event-sheet', () => t.page.evaluate((want) => {
+    const r = document.querySelector('.event-sheet').getBoundingClientRect();
+    return Math.abs(r.bottom - innerHeight) < 2 && r.width > innerWidth - 2
+      && [...document.querySelectorAll('.event-sheet .eday.on')].map((d) => d.dataset.day).join() === want;
+  }, [todayKey(), ...others].sort().join()), '+ Event on a phone opens the sheet from the bottom on today, and a tap puts a day in');
+  await t.shot('event-sheet');
+  await t.page.tap('.event-sheet .actions button:has-text("Cancel")');
+
   await t.page.tap('.calendar .day.today');
   await t.ok('calendar-phone', () => t.page.evaluate((k) => {
     const card = document.querySelector('.card-page');

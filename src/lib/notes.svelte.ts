@@ -119,6 +119,8 @@ export function nested(list: readonly Note[], folded?: (id: string) => boolean):
 }
 
 export const CALENDAR = 'calendar';
+/** the schedules the Daily calendar leaves out, kept on the calendar's own page so every device leaves them out */
+const HIDDEN_SCHEDULES = 'Hidden schedules';
 
 export function stepFrom<T extends { id: string }>(list: T[], current: string | null, delta: number): T | undefined {
   const i = list.findIndex((n) => n.id === (current === CALENDAR ? CALENDAR_NOTE_ID : current));
@@ -238,13 +240,15 @@ class NotesStore {
 
   get calendar() {
     const n = this.all.find((x) => x.id === CALENDAR_NOTE_ID && !x.deleted);
-    return { name: n ? titleOf(n) : CALENDAR_NAME, icon: n?.icon ?? '🗓️' };
+    const hidden = n?.props?.[HIDDEN_SCHEDULES];
+    return { name: n ? titleOf(n) : CALENDAR_NAME, icon: n?.icon ?? '🗓️', hidden: Array.isArray(hidden) ? hidden : hidden ? [hidden] : [] };
   }
-  setCalendar(patch: { name?: string; icon?: string }) {
+  setCalendar(patch: { name?: string; icon?: string; hidden?: string[] }) {
     const cur = this.calendar;
-    const name = (patch.name ?? cur.name).trim() || CALENDAR_NAME, icon = patch.icon ?? cur.icon;
+    const name = (patch.name ?? cur.name).trim() || CALENDAR_NAME, icon = patch.icon ?? cur.icon, hidden = patch.hidden ?? cur.hidden;
     const n = this.ensureCalendar();
-    Object.assign(n, { body: `# ${name}\n`, icon: icon || undefined, deleted: false, updatedAt: Date.now() });
+    const { [HIDDEN_SCHEDULES]: _, ...props } = n.props ?? {};
+    Object.assign(n, { body: `# ${name}\n`, icon: icon || undefined, props: hidden.length ? { ...props, [HIDDEN_SCHEDULES]: hidden } : Object.keys(props).length ? props : undefined, deleted: false, updatedAt: Date.now() });
     this.titles.set(n.id, titleOf(n));
     void storage.write(n.id, serialize(n));
     this.dirty++;
@@ -587,9 +591,9 @@ class NotesStore {
     this.flush(id);
     if (gone && this.currentId === id) this.currentId = n.parent ?? this.firstPage()?.id ?? null;
   }
-  addRow(parent: string, title: string, props: Record<string, PropValue> = {}): Note {
+  addRow(parent: string, title: string, props: Record<string, PropValue> = {}, text = ''): Note {
     const clean = Object.fromEntries(Object.entries(props).filter(([k, v]) => propName(k) && !OWN_KEYS.has(propName(k)) && v !== '' && !(Array.isArray(v) && !v.length)));
-    return this.addImported(`# ${title}\n\n`, Date.now(), parent, clean);
+    return this.addImported(`# ${title}\n\n${text ? `${text}\n` : ''}`, Date.now(), parent, clean);
   }
 
   private titleKey = $derived(this.visible.map((n) => this.titlesOf(n)).join('\n'));

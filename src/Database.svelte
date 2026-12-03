@@ -286,7 +286,7 @@
     followPointer({
       press: e,
       move: (m) => { const at = dayAt(m.clientX, m.clientY); if (at) { by = daysBetween(from, at); if (by) dragged = true; moving = { id: n.id, edge, by }; } },
-      up: () => { moving = null; if (by) setCell(n, p, spanValue(moved(s, edge, by))); if (dragged) setTimeout(() => (dragged = false)); },
+      up: () => { moving = null; if (by) setCell(n, p, spanValue(moved(s, edge, by), n.props?.[p.name])); if (dragged) setTimeout(() => (dragged = false)); },
       cancel: () => { moving = null; dragged = false; },
     });
   }

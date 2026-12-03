@@ -632,6 +632,11 @@
     {#await import('./HistoryPanel.svelte') then { default: HistoryPanel }}<HistoryPanel />{/await}
   {/if}
 {/key}
+{#key ui.eventReq}
+  {#if ui.eventReq}
+    {#await import('./EventSheet.svelte') then { default: EventSheet }}<EventSheet />{/await}
+  {/if}
+{/key}
 {#if ui.pending}
   <Confirm />
 {/if}

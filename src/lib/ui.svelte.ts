@@ -2,6 +2,7 @@ import { history } from './history.svelte';
 import { focusWithCaret, type Box } from './popup';
 import { isMobile, memMark } from './platform';
 import { letGo, shifting, shiftingUntil } from './focusWatch';
+import type { NewEvent } from './schedule';
 export interface MenuItem { label: string; run?: () => void; keys?: string; sep?: boolean; disabled?: boolean; danger?: boolean; hide?: boolean; checked?: boolean;
   swatch?: string;
   icon?: string;
@@ -11,6 +12,11 @@ export interface Choice { label: string; icon?: string; value: string }
 interface Pending { message: string; input?: string; danger?: boolean; yes?: string; alert?: boolean;
   choices?: (typed: string) => Choice[]; placeholder?: string;
   command?: string; resolve: (v: string | null) => void }
+
+export interface EventReq {
+  days: string[]; into: string; schedules: { id: string; label: string }[];
+  resolve: (e: (NewEvent & { into: string }) | null) => void;
+}
 
 export interface CardReq {
   title: string; body: string;
@@ -24,7 +30,7 @@ export interface CardReq {
 
 interface EmojiReq { at: DOMRect; current: string; resolve: (v: string | null) => void }
 
-export type LayerId = 'photo' | 'math' | 'sheet' | 'emoji' | 'menu' | 'confirm' | 'diagramView' | 'find' | 'pdf' | 'card' | 'settings' | 'trash' | 'history' | 'present' | 'search';
+export type LayerId = 'photo' | 'math' | 'sheet' | 'emoji' | 'menu' | 'confirm' | 'diagramView' | 'find' | 'pdf' | 'card' | 'settings' | 'trash' | 'history' | 'present' | 'search' | 'event';
 export type CloseReason = 'back' | 'esc' | 'putAway';
 interface LayerBase {
   id: LayerId;
@@ -275,6 +281,22 @@ class Ui {
 
   openedSheet(close: () => void) {
     return this.layers.push({ id: 'sheet', close, modal: true, ownSelector: '.sheet' });
+  }
+  eventReq = $state<EventReq | null>(null);
+  private eventOff: (() => void) | undefined;
+  newEvent(days: string[], into: string, schedules: EventReq['schedules']): Promise<(NewEvent & { into: string }) | null> {
+    this.doneEvent(null);
+    return new Promise((resolve) => {
+      this.eventOff = this.layers.push({ id: 'event', close: () => this.doneEvent(null), closesOnEsc: true, grabsKeys: true, modal: true, ownSelector: '.event-sheet', restoresOnPhone: true });
+      this.eventReq = { days, into, schedules, resolve };
+    });
+  }
+  doneEvent(e: (NewEvent & { into: string }) | null) {
+    const req = this.eventReq;
+    this.eventReq = null;
+    this.eventOff?.();
+    this.eventOff = undefined;
+    req?.resolve(e);
   }
   searching(close: () => void) {
     return this.layers.push({ id: 'search', close, closesOnEsc: true, from: null, endsWhenFocusLeaves: true });

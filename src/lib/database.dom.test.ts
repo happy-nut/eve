@@ -103,6 +103,9 @@ test('a date is one day or a span from one day to another, written start/end; th
   expect(spanValue({ start: '2026-11-03', end: '2026-11-09' })).toBe('2026-11-03/2026-11-09');
   expect(shown('2026-11-03/2026-11-09', 'date')).toBe('2026-11-03 → 2026-11-09');
   expect(shown('2026-11-03', 'date')).toBe('2026-11-03');
+  expect(shown('2026-11-03T09:30/2026-11-03T10:00', 'date')).toBe('2026-11-03 09:30 – 10:00');
+  expect(shown('2026-11-03T09:30/2026-11-05T10:00', 'date')).toBe('2026-11-03 09:30 → 2026-11-05 10:00');
+  expect(spanValue(moved(spanOf('2026-11-03T09:30/2026-11-04T10:00')!, 'both', 2), '2026-11-03T09:30/2026-11-04T10:00')).toBe('2026-11-05T09:30/2026-11-06T10:00');
   // moved whole it keeps its length, across a month's end; an end pulled past the other stops on it
   const s = { start: '2026-11-28', end: '2026-12-02' };
   expect(moved(s, 'both', 3)).toEqual({ start: '2026-12-01', end: '2026-12-05' });
