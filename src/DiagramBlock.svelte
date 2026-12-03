@@ -149,14 +149,15 @@
     scheme?.addEventListener('change', again);
     const watch = new MutationObserver(again);
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    const away = (e: MouseEvent) => {
+    const away = (e: Event) => {
       const t = e.target as Element | null;
-      if (active && t && !root.contains(t) && !t.closest('[role="listbox"], [role="menu"], .scrim, .sheet, [role="dialog"]')) {
+      if (active && t instanceof Element && !root.contains(t) && !t.closest('[role="listbox"], [role="menu"], .scrim, .sheet, [role="dialog"]')) {
         active = false;
         if (d && isEmpty(d)) { flush(); onDelete(false); }
       }
     };
     document.addEventListener('click', away, true);
+    document.addEventListener('focusin', away, true);
     const take = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); return true; };
     const stepHistory = (e: KeyboardEvent, h: 'undo' | 'redo') => { take(e); flush(); onHistory(h === 'redo'); return true; };
     const drawingFromCode = (e: KeyboardEvent) => !active && codeShown && !!d && (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.target as Element).closest?.('.tiptap') === root.closest('.tiptap') && take(e) && (toDrawing(), true);
@@ -196,6 +197,7 @@
       flush();
       scheme?.removeEventListener('change', again); watch.disconnect();
       document.removeEventListener('click', away, true);
+      document.removeEventListener('focusin', away, true);
       unclaim();
     };
   });
