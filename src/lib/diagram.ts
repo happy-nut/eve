@@ -13,9 +13,13 @@ export interface FlowEdge {
   writtenArrow?: string;
   animate?: boolean;
 }
+/** where each step was last drawn, kept so a change moves no step but the ones it adds: its column, across the flow its
+ *  slot in its lane (`as` ends in lanes) or its middle, and along the flow its column's middle. Drawn otherwise (another
+ *  direction, lanes added) they are let go of */
+export interface Pinned { as: string; pins: Record<string, [number, number, number]> }
 export interface Flowchart {
   kind: 'flowchart'; dir: 'LR' | 'TD' | 'RL' | 'BT'; nodes: FlowNode[]; edges: FlowEdge[]; lanes?: Lane[];
-  keptLines?: string[]; preamble?: string[];
+  keptLines?: string[]; preamble?: string[]; at?: Pinned;
 }
 export const across = (d: Pick<Flowchart, 'dir'>) => d.dir === 'LR' || d.dir === 'RL';
 
@@ -227,6 +231,8 @@ function flowCode(d: Flowchart) {
   const steps = [...new Set(d.nodes.flatMap((n) => (n.presentStep ? [n.presentStep] : [])))].sort((a, b) => a - b);
   for (const k of steps) lines.push(`  class ${d.nodes.filter((n) => n.presentStep === k).map((n) => n.id).join(',')} step${k}`);
   for (const x of d.keptLines ?? []) lines.push(`  ${x}`);
+  const pinned = d.nodes.flatMap((n) => { const p = d.at?.pins[n.id]; return p ? [`${n.id}=${p.join(',')}`] : []; });
+  if (d.at && pinned.length) lines.push(`  %% eve:at ${d.at.as} ${pinned.join(' ')}`);
   return lines.join('\n');
 }
 
@@ -331,6 +337,12 @@ function flowRead(lines: string[], head: string, preamble: string[] = []): Flowc
     for (const line of statements(raw.trim())) {
       const st = PRESENT_STEP_CLASS.exec(line);
       if (st) { steps.push([st[1].split(/\s*,\s*/), +st[2], line]); continue; }
+      const at = /^%%\s*eve:at\s+(\S+\s+\S+)\s+(.*)$/.exec(line);
+      if (at) {
+        const pins = Object.fromEntries([...at[2].matchAll(/(\S+)=(-?\d+),(-?\d+),(-?\d+)/g)].map((m) => [m[1], [+m[2], +m[3], +m[4]] as [number, number, number]]));
+        d.at = { as: at[1], pins };
+        continue;
+      }
       if (KEPT.test(line)) { keep(line); continue; }
       const sub = /^subgraph\s+([\p{L}\p{N}_]+)\s*(?:\[(.*)\])?$/u.exec(line) ?? /^subgraph\s+(.+)$/.exec(line);
       if (sub) {

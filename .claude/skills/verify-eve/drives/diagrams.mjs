@@ -62,6 +62,45 @@ export default async (t) => {
   await t.ok('diagram-undo', () => has(t, 'n1(["Begin"])'), 'and ⇧⌘Z brings Begin back');
   await t.key('Escape');
 
+  const where = () => t.page.evaluate(() => {
+    const at = Object.fromEntries([...document.querySelectorAll('.tiptap .dblock svg g.node')].map((g) => { const r = g.getBoundingClientRect(); return [g.textContent.trim(), [r.x, r.y]]; }));
+    const [x0, y0] = at.Begin;
+    return Object.fromEntries(Object.entries(at).map(([k, [x, y]]) => [k, [Math.round(x - x0), Math.round(y - y0)]]));
+  });
+  const before = await where();
+  await t.click('.tiptap .mermaid-view g.node:has-text("Begin")');
+  await t.click('.layer button.plus');
+  await t.key('Escape');
+  await t.wait(600);
+  const added = await where();
+  await t.ok('diagram-place', async () => Object.keys(before).every((k) => JSON.stringify(added[k]) === JSON.stringify(before[k])) && 'New step' in added
+    && has(t, '%% eve:at LR free'), 'a step added after Begin moves none of the others; where each stands is saved in the block');
+  await t.shot('placed');
+  await t.click('.tiptap .mermaid-view g.node:has-text("Done")');
+  await t.click('.layer .bar button[aria-label="Connect to another box"]');
+  await t.click('.tiptap .mermaid-view g.node:has-text("New step")');
+  await t.wait(600);
+  const joined = await where();
+  await dock(t, 'Arrange');
+  await t.wait(600);
+  const arranged = await where();
+  await t.ok('diagram-arrange', async () => arranged['New step'][0] > arranged.Done[0] && joined['New step'][0] < joined.Done[0]
+    && ['Begin', 'Ready?', 'Done'].every((k) => JSON.stringify(arranged[k]) === JSON.stringify(before[k])),
+  'Arrange puts New step, which a line from Done now leads to, after Done; Begin, Ready? and Done stay where they were');
+  await t.shot('arranged');
+  for (let i = 0; i < 3; i++) await dock(t, 'Undo');
+  await t.ok('diagram-arrange', async () => !(await md(t)).includes('n4'), 'three undos take back Arrange, the line and the step');
+
+  await t.click('.tiptap .mermaid-view g.node:has-text("Ready?")');
+  await t.page.waitForSelector('.layer .bar');
+  await t.key(`${t.mod}+p`);
+  await t.ok('diagram-put-away', async () => (await t.page.locator('.layer .bar').count()) === 0 && (await t.page.locator('.tiptap .dblock.active').count()) === 0,
+    'with a box picked, ⌘P takes the keyboard to search: the box bar and the open drawing are put away');
+  await t.key('Escape');
+  await t.click('.tiptap .mermaid-view g.node:has-text("Ready?")');
+  await t.page.waitForSelector('.tiptap .dblock.active .dock');
+  await t.key('Escape');
+
   const back = () => t.page.evaluate(() => !document.querySelector('.dblock.full') && !!document.activeElement?.closest('.tiptap'));
   await dock(t, 'Full screen');
   await t.page.waitForSelector('.dblock.full[role="dialog"]');

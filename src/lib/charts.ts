@@ -3,7 +3,7 @@ import { esc, laneSvg } from './lanes';
 import { mindSvg } from './mindmap';
 import { huesOf } from './chartHues';
 
-const lanesCanDraw = (d: Flowchart) => !!d.lanes?.length
+export const lanesCanDraw = (d: Flowchart) => !!d.lanes?.length
   || (d.nodes.length > 0 && (d.dir === 'TD' || d.dir === 'LR') && !d.keptLines?.length && !d.preamble?.length
     && !d.nodes.some((n) => n.raw || n.mermaidClass) && !d.edges.some((e) => e.writtenArrow));
 

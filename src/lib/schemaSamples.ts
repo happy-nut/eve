@@ -12,6 +12,7 @@ export const SAMPLES: Record<string, string> = {
   'inline html': 'x <span style="color: red">y</span> z <input type="checkbox"> w',
   'coloured highlight': 'plain ==yellow== and <mark style="background-color: #c9f2d4">mint</mark> and **<mark style="background-color: #e5d8ff">lilac bold</mark>**',
   'code': '```js\nlet a = 1\n```',
+  'flowchart with its steps pinned': '```mermaid\nflowchart TD\n  A[Start] --> B[Done]\n  %% eve:at TD free A=0,56,41 B=1,56,123\n```',
   'lists': '- a\n- b\n\n1. one\n2. two\n\n- [ ] todo\n- [x] done',
   'quote': '> quote',
   'toggle': '<details open>\n<summary>T</summary>\n\nbody\n\n</details>',

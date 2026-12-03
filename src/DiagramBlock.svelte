@@ -9,9 +9,10 @@
   import { renderMermaid, themeKey } from './lib/mermaid';
   import { foldSeq, foldable, markFolds, type SeqBlock } from './lib/seqFold';
   import { spreadLabels } from './lib/edgeLabels';
-  import { mermaidBoxOf } from './lib/lanes';
+  import { mermaidBoxOf, pinsOf } from './lib/lanes';
+  import { lanesCanDraw } from './lib/charts';
   import { drawIn, flow as flowLines, focus, play, timeline } from './lib/diagramMotion';
-  import { across, fromCode, isEmpty, toCode, whyCode, type Diagram } from './lib/diagram';
+  import { across, fromCode, isEmpty, toCode, whyCode, type Diagram, type Flowchart } from './lib/diagram';
   import FlowEditor from './FlowEditor.svelte';
   import { scrollHint } from './lib/scrollHint';
   import DiagramForm from './DiagramForm.svelte';
@@ -35,16 +36,20 @@
 
   let root: HTMLDivElement, canvas = $state<HTMLDivElement | null>(null);
   const initial = untrack(() => ({ code, start }));
-  let d = $state<Diagram | null>(fromCode(initial.code));
+  // a flowchart Eve draws keeps its steps where they are drawn: read without pins, it is pinned where it stands, and a
+  // step added is pinned where it is put
+  const pinnable = (x: Diagram | null): x is Flowchart => x?.kind === 'flowchart' && lanesCanDraw(x);
+  const pinned = (x: Diagram | null) => { if (pinnable(x)) x.at = pinsOf(x); return x; };
+  let d = $state<Diagram | null>(pinned(fromCode(initial.code)));
   let active = $state(initial.start && !!fromCode(initial.code));
-  const mine = $derived(d ? toCode(d) : null);
+  const mine = $derived(d ? toCode(pinnable(d) ? { ...d, at: pinsOf(d) } : d) : null);
   let edited = $state(false);
   const writeBack = new WriteBack(untrack(() => mine), (c, startsChange) => onCode(c, startsChange), () => code);
   let typedNow: Element | null = null;
   $effect(() => {
     const c = mine;
     untrack(() => {
-      if (writeBack.drawn(c, typedNow)) edited = true;
+      if (writeBack.drawn(c, typedNow)) { edited = true; pinned(d); }
       typedNow = null;
     });
   });
@@ -58,7 +63,7 @@
     const c = code;
     untrack(() => writeBack.arrived(c, () => {
       edited = false;
-      d = fromCode(c);
+      d = pinned(fromCode(c));
       if (!d) active = false;
       return d ? toCode(d) : null;
     }));
@@ -157,7 +162,8 @@
       }
     };
     document.addEventListener('click', away, true);
-    document.addEventListener('focusin', away, true);
+    const focusAway = (e: FocusEvent) => { if (!(e.target instanceof Element && e.target.contains(root))) away(e); };
+    document.addEventListener('focusin', focusAway, true);
     const take = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); return true; };
     const stepHistory = (e: KeyboardEvent, h: 'undo' | 'redo') => { take(e); flush(); onHistory(h === 'redo'); return true; };
     const drawingFromCode = (e: KeyboardEvent) => !active && codeShown && !!d && (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.target as Element).closest?.('.tiptap') === root.closest('.tiptap') && take(e) && (toDrawing(), true);
@@ -197,7 +203,7 @@
       flush();
       scheme?.removeEventListener('change', again); watch.disconnect();
       document.removeEventListener('click', away, true);
-      document.removeEventListener('focusin', away, true);
+      document.removeEventListener('focusin', focusAway, true);
       unclaim();
     };
   });
@@ -448,6 +454,13 @@
         {#if addItems().length}
           <button type="button" tabindex={dockTab} style="--i: 0" aria-label="Add" data-tip="Add" onmousedown={(e) => e.preventDefault()} onclick={(e) => menuFrom(e, addItems())}>
             <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
+          </button>
+        {/if}
+        {#if flow && pinnable(flow)}
+          {@const f = flow}
+          <button type="button" tabindex={dockTab} style="--i: 1" aria-label="Arrange" data-tip="Arrange: no step over another, each moved the least it can"
+            onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); f.at = pinsOf(f, { tidy: true }); }}>
+            <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2" /><rect x="9" y="9" width="4.5" height="4.5" rx="1.2" /></svg>
           </button>
         {/if}
         <button type="button" tabindex={dockTab} style="--i: 1" aria-label="More" data-tip="Layout, list and code" onmousedown={(e) => e.preventDefault()} onclick={(e) => menuFrom(e, moreItems())}>

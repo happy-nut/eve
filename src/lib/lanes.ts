@@ -1,4 +1,4 @@
-import type { Flowchart, FlowNode } from './diagram';
+import type { Flowchart, FlowNode, Pinned } from './diagram';
 
 
 export const FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif";
@@ -55,8 +55,21 @@ function rounded(pts: [number, number][], r = 10): string {
   return d;
 }
 
-/** `minScale`: how far it may shrink to the note's width before it scrolls sideways in its card */
-export function laneSvg(d: Flowchart, minScale = 0.8): string {
+/** what a chart's pins are kept for: drawn in another direction, or with lanes where it had none, they are let go of */
+export const pinsAs = (d: Pick<Flowchart, 'dir' | 'lanes'>) => `${d.dir} ${d.lanes?.length ? 'lanes' : 'free'}`;
+
+/** where each step is drawn now, as `Flowchart.at` keeps it */
+export function pinsOf(d: Flowchart, how: { tidy?: boolean } = {}): Pinned {
+  let pins: Pinned['pins'] = {};
+  laneSvg(d, 0.8, { ...how, drew: (p) => (pins = p) });
+  return { as: pinsAs(d), pins };
+}
+
+/** `minScale`: how far it may shrink to the note's width before it scrolls sideways in its card. Steps pinned (`d.at`)
+ *  stay where they are and a step without a pin goes beside the one it follows, clear of the others; `tidy` keeps each
+ *  in its column and its order there and moves them only as far as it takes for none to stand over another, and for a
+ *  step a line leads to to come after the step it leaves (a line back round a loop is not one) */
+export function laneSvg(d: Flowchart, minScale = 0.8, how: { tidy?: boolean; drew?: (pins: Pinned['pins']) => void } = {}): string {
   const LR = d.dir === 'LR' || d.dir === 'RL'; // (across, as diagram.ts's: a value import here would not load in node's tests)
   const id = `sl${++uid}`;
   // a flowchart without lanes (charts.ts draws one here when mermaid would draw it no differently): one band, unseen
@@ -79,6 +92,9 @@ export function laneSvg(d: Flowchart, minScale = 0.8): string {
     boxes.set(n.id, { n, lines, w, h, rank: 0, lane: laneOf(n), slot: 0, m: 0, c: 0 });
   }
   const edges = d.edges.filter((e) => boxes.has(e.from) && boxes.has(e.to));
+  const pinned = d.at?.as === pinsAs(d) ? d.at.pins : {};
+  const pin = (b: Box): [number, number, number] | undefined => pinned[b.n.id];
+  for (const b of boxes.values()) { const p = pin(b); if (p) b.rank = Math.max(0, p[0]); }
 
   // ---- the order of the steps: each one after what leads to it (lines that loop back are left out of this) ----
   const out = new Map<string, string[]>();
@@ -100,21 +116,30 @@ export function laneSvg(d: Flowchart, minScale = 0.8): string {
     for (const e of fwd) {
       const a = boxes.get(e.from)!, b = boxes.get(e.to)!;
       // a step in another lane at the same moment would sit beside it; one in the same lane goes after it
-      if (b.rank < a.rank + 1) { b.rank = a.rank + 1; moved = true; }
+      if ((how.tidy || !pin(b)) && b.rank < a.rank + 1) { b.rank = a.rank + 1; moved = true; }
     }
     if (!moved) break;
+  }
+  if (how.tidy) {
+    const used = [...new Set([...boxes.values()].map((b) => b.rank))].sort((p, q) => p - q);
+    for (const b of boxes.values()) b.rank = used.indexOf(b.rank);
   }
   const ranks = Math.max(0, ...[...boxes.values()].map((b) => b.rank)) + 1;
 
   // ---- where each step goes: its column (rank) and its slot in its lane ----
-  const cells = new Map<string, Box[]>();
-  for (const b of boxes.values()) {
-    const k = `${b.lane}:${b.rank}`;
-    b.slot = (cells.get(k) ?? cells.set(k, []).get(k)!).push(b) - 1;
+  const cells = new Map<string, Set<number>>();
+  const cellOf = (b: Box) => { const k = `${b.lane}:${b.rank}`; return cells.get(k) ?? cells.set(k, new Set()).get(k)!; };
+  const slotPin = (b: Box) => (plain ? undefined : pin(b)?.[1]);
+  const inOrder = [...boxes.values()].sort((p, q) => (slotPin(p) ?? Infinity) - (slotPin(q) ?? Infinity));
+  for (const b of inOrder) {
+    const cell = cellOf(b);
+    let k = how.tidy ? 0 : Math.max(0, slotPin(b) ?? 0);
+    while (cell.has(k)) k++;
+    cell.add((b.slot = k));
   }
   const main = (b: Box) => (LR ? b.w : b.h), cross = (b: Box) => (LR ? b.h : b.w);
   const colM = Array.from({ length: ranks }, (_, r) => Math.max(40, ...[...boxes.values()].filter((b) => b.rank === r).map(main)));
-  const laneSlots = lanes.map((_, i) => Math.max(1, ...[...cells.entries()].filter(([k]) => +k.split(':')[0] === i).map(([, v]) => v.length)));
+  const laneSlots = lanes.map((_, i) => Math.max(1, ...[...cells.entries()].filter(([k]) => +k.split(':')[0] === i).map(([, v]) => Math.max(...v) + 1)));
   // each line's label, wrapped, and its size across the flow (m) and along a lane (c)
   const chips = edges.map((e) => {
     const lines = e.label.trim() ? wrap(e.label, LABEL_MAX, 12) : [];
@@ -182,9 +207,22 @@ export function laneSvg(d: Flowchart, minScale = 0.8): string {
       const mid = off.reduce((s, x) => s + x, 0) / (off.length || 1);
       kids.forEach((b, k) => side.set(b, off[k] - mid));
     }
+    const at = (b: Box) => pin(b)?.[1];
+    for (const b of order) { const c = at(b); if (c !== undefined) b.c = c; }
     for (let r = 0; r < ranks; r++) {
       const col = order.filter((b) => b.rank === r);
-      const want = (b: Box) => (first.get(b)?.c ?? 0) + (side.get(b) ?? 0);
+      const want = (b: Box) => (how.tidy ? at(b) : undefined) ?? (first.get(b)?.c ?? 0) + (side.get(b) ?? 0);
+      if (!how.tidy && col.some((b) => at(b) !== undefined)) {
+        const taken = col.filter((b) => at(b) !== undefined).map((b) => [b.c - cross(b) / 2, b.c + cross(b) / 2]);
+        for (const b of col.filter((x) => at(x) === undefined).sort((p, q) => want(p) - want(q))) {
+          const half = cross(b) / 2 + SLOT_GAP, w = want(b);
+          const fits = (c: number) => taken.every(([c0, c1]) => c + half <= c0 + 0.01 || c - half >= c1 - 0.01);
+          const spots = [w, ...taken.flatMap(([c0, c1]) => [c0 - half, c1 + half])].filter(fits);
+          b.c = spots.reduce((p, q) => (Math.abs(q - w) < Math.abs(p - w) ? q : p));
+          taken.push([b.c - cross(b) / 2, b.c + cross(b) / 2]);
+        }
+        continue;
+      }
       col.sort((p, q) => want(p) - want(q) || order.indexOf(p) - order.indexOf(q));
       // where each would stand packed from 0, then as near its place as the ones before and after it let it: the
       // packed run cut where it may move apart, each part centred on the places its steps want (pool adjacent violators)
@@ -210,8 +248,10 @@ export function laneSvg(d: Flowchart, minScale = 0.8): string {
       for (const pl of pools) for (let j = 0; j < pl.n; j++, k++) col[k].c = pl.sum / pl.n + off[k];
     }
     // all of it moved to start just after the edge, a loop's room before the first steps too
+    // (by whole points, and not for less than one: a pinned chart read back draws the same, its pins the same)
     const start = Math.min(...order.map((b) => b.c - cross(b) / 2 - loopRoom(b)));
-    for (const b of order) b.c += LANE_PAD - start;
+    const by = Math.abs(LANE_PAD - start) < 1 ? 0 : Math.round(LANE_PAD - start);
+    for (const b of order) b.c += by;
     return Math.max(...order.map((b) => b.c + cross(b) / 2)) + LANE_PAD;
   }
   // a line to a later step turns (and its label stands) in the gap just after the step it leaves. Labels that would
@@ -233,10 +273,16 @@ export function laneSvg(d: Flowchart, minScale = 0.8): string {
     }
     gapW[r] = Math.max(GAP, tracksW[r].reduce((a, b) => a + b, 0));
   }
-  const gapsTo = (r: number) => gapW.slice(0, r).reduce((a, b) => a + b, 0);
-  const colAt = colM.map((_, r) => HEAD_M + PAD + colM.slice(0, r).reduce((a, b) => a + b, 0) + gapsTo(r));
+  const midPin = new Map<number, number>();
+  if (!how.tidy) for (const b of boxes.values()) { const p = pin(b); if (p && !midPin.has(b.rank)) midPin.set(b.rank, p[2]); }
+  const colAt: number[] = [];
+  for (let r = 0; r < ranks; r++) colAt[r] = midPin.has(r) ? midPin.get(r)! - colM[r] / 2 : r ? colAt[r - 1] + colM[r - 1] + gapW[r - 1] : HEAD_M + PAD;
+  const head = HEAD_M + PAD - colAt[0];
+  if (Math.abs(head) >= 1) for (let r = 0; r < ranks; r++) colAt[r] += Math.round(head);
+  for (let r = 0; r < ranks - 1; r++) gapW[r] = colAt[r + 1] - colAt[r] - colM[r];
   for (const b of boxes.values()) b.m = colAt[b.rank] + colM[b.rank] / 2;
-  const M = HEAD_M + PAD * 2 + colM.reduce((a, b) => a + b, 0) + gapsTo(ranks - 1);
+  how.drew?.(Object.fromEntries([...boxes.values()].map((b) => [b.n.id, [b.rank, plain ? Math.round(b.c) : b.slot, Math.round(b.m)]])));
+  const M = colAt[ranks - 1] + colM[ranks - 1] + PAD;
   // ---- each line's way: out of a step's far side into the next one's near side, turning in the gap between them.
   // Each kind of line has its ways, tried in turn against the steps they pass; the first through none is taken, or
   // the one through fewest (a line back up the chart, or one past a step, ran straight through the steps between) ----

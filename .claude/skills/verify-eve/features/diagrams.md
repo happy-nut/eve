@@ -14,6 +14,12 @@ Screens: `DiagramBlock.svelte` (the block, its dock, the whole screen), `FlowEdi
 - `diagram-kept`: the note saves a ```mermaid block with every edit in it.
 - `diagram-undo`: the dock's ↶, or ⌘Z with a box picked, takes back one change at a time (the typed words, then the added step).
   Straight after a pick from ⋯ or + the keyboard is still the drawing's: ⌘Z takes back that change, the note stays put.
+- `diagram-place`: a flowchart's steps stay where they are drawn: a step or a line added moves none of the others, and
+  where each stands is kept in the block as a `%% eve:at` line (left out of a copy for another app).
+- `diagram-arrange`: the dock's Arrange (⊞) moves steps only as far as it takes for none to stand over another and for a
+  step a line leads to to come after the step it leaves; one ↶ takes it back.
+- `diagram-put-away`: an open drawing, its box or line bar with it, is put away when the keyboard goes somewhere outside
+  it (⌘P, the title, another field), as a click outside it does.
 - `diagram-full`: ⤢ shows it on the whole screen (a `dialog`, zoom bar `− 200% +`, ✕); Esc or ✕ puts it back in the note.
 - `diagram-chart`: a chart's part clicked where drawn (`ChartEditor`): typing renames it, its Value field changes its
   size, the drawing follows.
@@ -26,7 +32,7 @@ Screens: `DiagramBlock.svelte` (the block, its dock, the whole screen), `FlowEdi
 - `/flowchart`, `/swimlanes`, `/sequence`, `/pie`, `/timeline`, `/gantt` (the / menu's diagram items); a ```mermaid
   block written or pasted.
 - A click on a drawn diagram opens it for editing; a click on a box or a part picks it.
-- The dock over its top right: + (Box / Lane, or a chart's own parts), ⋯ (Across / Down for a flowchart; Values, List
+- The dock over its top right: + (Box / Lane, or a chart's own parts), ⊞ Arrange (a flowchart), ⋯ (Across / Down for a flowchart; Values, List
   for a chart; Edit code), ⤢, ↶ ↷, 🗑.
 - A phone: the same dock; a tapped box is picked without the keyboard, its bar's **Text** edits the words.
 

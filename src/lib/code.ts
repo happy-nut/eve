@@ -396,12 +396,14 @@ export const CodeBlock = CodeBlockBase.extend({
       markdown: {
         // the fence one backtick longer than any run of backticks in the code (fenceFor)
         serialize(state: any, node: any) {
-          const fence = fenceFor(node.textContent);
+          // (where a flowchart's steps were drawn is Eve's own, left out of a copy for another app)
+          const code: string = state.options.copying && node.attrs.language === 'mermaid' ? node.textContent.replace(/\n[ \t]*%% eve:at .*$/gm, '') : node.textContent;
+          const fence = fenceFor(code);
           state.write(fence + (node.attrs.language || '') + (node.attrs.info ? ` ${node.attrs.info}` : '') + '\n');
-          state.text(node.textContent, false);
+          state.text(code, false);
           // code ending in an empty line: that line break is the code's, and the fence's own comes after it (taken
           // for the fence's, the empty line went, one each save)
-          if (node.textContent.endsWith('\n')) state.out += '\n';
+          if (code.endsWith('\n')) state.out += '\n';
           else state.ensureNewLine();
           state.write(fence);
           state.closeBlock(node);

@@ -66,6 +66,7 @@ function plainText(ed: Editor): string {
 }
 const forOtherApps = (saved: string) => saved
   .replace(/\n[> ]*\n[> ]*<!-- eve:[^>]*-->(?=\n|$)/g, '')
+  .replace(/\n[> ]*[ \t]*%% eve:at .*(?=\n|$)/g, '')
   .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/g, '$1')
   .replace(/^([> ]*)\u00a0$/gm, (_, prefix: string) => prefix.trimEnd());
 const isBlank = (line: string) => /^[> \t]*$/.test(line);
@@ -110,7 +111,7 @@ function wordsAsShown(ed: Editor) {
     if (!n.isText) return;
     const code = !!parent?.type.spec.code || n.marks.some((m) => m.type.name === 'code');
     const letter = (c: string) => (c === '\n' ? '\\n[> \\t]*' : (!code && PUNCTUATION.test(c) ? '\\\\?' : '') + c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const run = new RegExp([...n.text!].map(letter).join(''), 'g');
+    const run = new RegExp([...forOtherApps(n.text!)].map(letter).join(''), 'g');
     run.lastIndex = from;
     const found = run.exec(text);
     if (found) from = found.index + found[0].length;
