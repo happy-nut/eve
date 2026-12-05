@@ -28,6 +28,14 @@ a card page over it.
   and carried on in the next), coloured by its Status. A bar dragged moves the span and keeps its length; its left or
   right edge dragged moves that end; empty days dragged across ask a `Name` and make a row over them; ⌘Z takes a drag
   back. A finger taps a bar open and does not drag it.
+- `db-timeline`: the Timeline tab (Notion's timeline, a project's WBS): a line per row, its name at the left and a
+  bar over its days on a ruler of days under the months, coloured by its Status; weekends shaded, today marked. A bar
+  dragged moves its days, an end dragged moves that end, ⌘Z takes it back; a row without days is dragged across to
+  give it some (a finger taps a day); a name opens the row's page; `+ New task` at the bottom.
+- `db-timeline-sub`: a line's `+` (`Add a task under <task>`) asks a `Name` and makes a task under it, indented: the
+  database gains a `Parent` relation to itself (or uses the one it has: Relation → `This database (sub-tasks)`), the
+  row's file `Parent: ["[[<task>]]"]`. A task with tasks under it shows their run of days as a line under its own and
+  folds them away with its chevron.
 - `db-gallery`: the Gallery tab shows a card per row with its first line and properties, and a `+ New`.
 - `db-open-row`: a row's ↗ (`Open`), or a card, opens the row's own page (crumbs `Projects / <row>`).
 - `db-delete-row`: a row's ⋯ (`Row menu`) → Delete row moves it to the Trash at once (no question).
@@ -43,7 +51,7 @@ a card page over it.
 
 ## How to get to it (user POV)
 
-- `/database` (Table, Board, Calendar, Gallery tabs over it); `/kanban` (`칸반`).
+- `/database` (Table, Board, Calendar, Timeline, Gallery tabs over it); `/kanban` (`칸반`).
 - Table: `+ New`, a cell, a column head, `+` at the end of the heads, a row's ↗ and ⋯ on hover.
 - Board: drag a card, `+ New` in a column, `+ Column`.
 - Kanban: `+ New`, click a card, drag a card, `+` for a column, the card page's `→ column`, bin and ×.
@@ -82,6 +90,11 @@ with front matter `parent: p`, `Status: …`, `Due: 2026-11-2x` (Write spec / In
   21–23; ⌘Z → 20–22; the 27th's day box dragged to the 28th → a `Name` sheet, `Review`, Enter → Review over 27–28.
 - `db-calendar-add` **Add on a day.** Hover the 14th, its `.day-add` → `Name`, `Kickoff`, Enter → Kickoff's bar on the 14th, `Due: <month>-14`;
   a `page.mouse.click` low in the empty 15th → `Name`, `Retro`, Enter → Retro on the 15th.
+- `db-timeline` `db-timeline-sub` **Timeline.** After the calendar: the Timeline tab; a bar's days read by the
+  `.db .tline .dnum[data-day]` ruler cells its box lies over. Write spec's `.grip.end` dragged (`page.mouse`) to the 24th's
+  ruler cell → 20–24, ⌘Z → 20–22. Hover its `.line[data-task="Write spec"]`, `button[aria-label="Add a task under Write
+  spec"]`, `Outline`, Enter → Outline indented under it with `Parent: ["[[Write spec]]"]`; Outline's `.track` dragged
+  from the 21st to the 25th → 21–25, and `.under` on Write spec's line; `Hide the tasks under Write spec` hides it.
 - `db-open-row` `db-delete-row` **Open, delete.** Hover the row, `button[aria-label="Open"]` → the row's page; `button[aria-label="Row menu"]` →
   `Delete row` → gone from the table and the sidebar, `deleted: true`.
 - `db-phone` **Phone.** With `--phone` and the seeded database open: Board tab, `.db .col[aria-label="Not started"] button.new`

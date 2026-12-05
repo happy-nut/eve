@@ -46,7 +46,7 @@ Writing in a note:
 - [Blocks](./blocks.md): callouts, toggles, nested lists, code, highlight, text colour.
 - [Links](./links.md): `[[` links and aliases, opening them, a rename followed, `@` dates.
 - [Tables](./tables.md): `/table`, typing in cells, a column's edge dragged.
-- [Databases](./database.md): table and board views, properties, sort and filter, a row's page, kanban.
+- [Databases](./database.md): table, board, calendar and timeline views, properties, sort and filter, a row's page, kanban.
 - [Diagrams](./diagrams.md): flowcharts, charts and the other kinds, edited where drawn, kept as mermaid.
 - [Math](./math.md): formulas in a line and on their own, edited, kept as TeX.
 - [Pictures and files](./media.md): pictures, the viewer, link cards, PDFs.
@@ -85,6 +85,7 @@ missing here). A new screen gets a feature file, or a sub-feature in one, proved
 - `TableTools.svelte`: [tables](./tables.md)
 - `Database.svelte`: [database](./database.md)
 - `Kanban.svelte`: [database](./database.md)
+- `Timeline.svelte`: [database](./database.md)
 - `CardPage.svelte`: [database](./database.md), [calendar](./calendar.md)
 - `DiagramBlock.svelte`: [diagrams](./diagrams.md)
 - `FlowEditor.svelte`: [diagrams](./diagrams.md)

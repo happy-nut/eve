@@ -7,6 +7,7 @@
   import { followPointer } from './lib/followPointer';
   import { isoDay, monthGrid, monthName, sameMonth, shiftMonths, weekdayNames } from './lib/date';
   import { evaluate, type Val } from './lib/formula';
+  import Timeline from './Timeline.svelte';
   import {
     IS_EMPTY, NAME, ROLLUPS, TYPES, VIEWS, asLink, asList, columnsOf, daysBetween, moved, spanOf, spanValue, weekBars, computed, linksIn, parseDb, rollup, shown, tagColor, viewRows, withChoice,
     type DbSchema, type Edge, type PropDef, type PropType, type ViewKind,
@@ -43,6 +44,7 @@
   const groupProp = $derived(d.props.find((p) => p.name === d.groupBy && p.type === 'select') ?? d.props.find((p) => p.type === 'select'));
   const dateProp = $derived(d.props.find((p) => p.name === d.dateBy && p.type === 'date') ?? d.props.find((p) => p.type === 'date'));
   const columns = $derived(columnsOf(shownRows, groupProp));
+  const parentProp = $derived(d.props.find((p) => p.type === 'relation' && !!pageId && p.target === pageId));
 
   const def = (name: string) => d.props.find((p) => p.name === name);
   const pageBy = (title: string) => notes.byTitle(title);
@@ -118,6 +120,17 @@
     undone.length = 0;
     if (d.view !== 'table' && root) root.focus({ preventScroll: true });
   }
+  function addTask(under?: Note) {
+    if (!under || !pageId) return void addRow();
+    let p = parentProp;
+    if (!p) {
+      let name = 'Parent';
+      for (let i = 2; !nameOk(name); i++) name = `Parent ${i}`;
+      p = { name, type: 'relation', target: pageId };
+      put({ ...d, props: [...d.props, p] });
+    }
+    void addRow({ [p.name]: [asLink(titleOf(under))] });
+  }
   const dropRow = (n: Note) => { const id = n.id; step(() => notes.setGone(id, true), () => notes.setGone(id, false)); };
   const focusFresh = (el: HTMLInputElement, id: string) => { if (id === fresh) { fresh = null; el.focus(); el.select(); } };
 
@@ -130,7 +143,7 @@
   async function configure(type: PropType, where: Where, base: Partial<PropDef> = {}): Promise<Partial<PropDef> | null> {
     if (type === 'select' || type === 'multi') return { options: base.options ?? [] };
     if (type === 'relation') {
-      const target = await choose(where, [{ label: 'Any note', value: '' }, ...databases().filter((x) => x.id !== pageId).map((x, i) => ({ label: x.title, value: x.id, sep: i === 0 }))]);
+      const target = await choose(where, [{ label: 'Any note', value: '' }, ...(pageId ? [{ label: 'This database (sub-tasks)', value: pageId }] : []), ...databases().filter((x) => x.id !== pageId).map((x, i) => ({ label: x.title, value: x.id, sep: i === 0 }))]);
       return target === null ? null : { target };
     }
     if (type === 'rollup') {
@@ -240,7 +253,7 @@
   async function relationMenu(e: MouseEvent, n: Note, p: PropDef) {
     const where = under(e.currentTarget as HTMLElement);
     const now = linksIn(n.props?.[p.name]);
-    let pool = (p.target ? notes.all.filter((x) => x.parent === p.target && !x.deleted) : notes.pages.filter((x) => x.id !== n.id)).map((x) => titleOf(x));
+    let pool = (p.target ? notes.all.filter((x) => x.parent === p.target && !x.deleted && x.id !== n.id) : notes.pages.filter((x) => x.id !== n.id)).map((x) => titleOf(x));
     if (pool.length > 30) {
       const q = (await ui.prompt(`Link which note? (${pool.length} to choose from)`, ''))?.trim().toLowerCase();
       if (q === undefined) return;
@@ -254,7 +267,7 @@
 
   function setView(v: ViewKind) {
     root.focus({ preventScroll: true });
-    put({ ...d, view: v, ...(v === 'board' ? { groupBy: d.groupBy ?? groupProp?.name } : {}), ...(v === 'calendar' ? { dateBy: d.dateBy ?? dateProp?.name } : {}) });
+    put({ ...d, view: v, ...(v === 'board' ? { groupBy: d.groupBy ?? groupProp?.name } : {}), ...(v === 'calendar' || v === 'timeline' ? { dateBy: d.dateBy ?? dateProp?.name } : {}) });
   }
   let dragging: string | null = null;
   function dropOn(p: PropDef | undefined, value: string) {
@@ -446,6 +459,13 @@
       </div>
     {:else}
       <p class="note">A calendar places its rows by a Date property: add one with + in the table.</p>
+    {/if}
+  {:else if d.view === 'timeline'}
+    {#if dateProp}
+      <Timeline rows={shownRows} date={dateProp} status={groupProp} parent={parentProp} {today}
+        onspan={(n, v) => setCell(n, dateProp, v)} onopen={open} onadd={addTask} />
+    {:else}
+      <p class="note">A timeline lays its rows out by a Date property: add one with + in the table.</p>
     {/if}
   {:else}
     <div class="gallery">

@@ -218,6 +218,49 @@ export default async (t) => {
   }), 'a card per row (Review, Kickoff and Retro, made in the calendar, among them) with its first line, Status and Due, and a + New');
   await t.shot('db-gallery');
 
+  const spanned = (title) => t.page.evaluate((title) => {
+    const bar = document.querySelector(`.db .tline .line[data-task="${title}"] .bar`)?.getBoundingClientRect();
+    if (!bar) return '';
+    return [...document.querySelectorAll('.db .tline .dnum[data-day]')].filter((d) => { const r = d.getBoundingClientRect(), mid = r.left + r.width / 2; return bar.left < mid && mid < bar.right; })
+      .map((d) => d.dataset.day.slice(8)).join();
+  }, title);
+  const tasks = () => t.page.evaluate(() => [...document.querySelectorAll('.db .tline .line')].map((l) => `${l.dataset.task}@${Math.round(parseFloat(getComputedStyle(l.querySelector('.name')).paddingLeft))}`));
+  const dayX = async (iso) => { const b = await t.page.locator(`.db .tline .dnum[data-day="${iso}"]`).boundingBox(); return b.x + b.width / 2; };
+  await t.click('.db .views button[role="tab"]:has-text("Timeline")');
+  await t.page.waitForSelector('.db .tline .line');
+  await t.ok('db-timeline', async () => (await spanned('Plan launch')) === '18' && (await spanned('Write spec')) === '20,21,22' && (await spanned('Review')) === '27,28'
+    && (await tasks()).length === 6 && await t.page.locator('.db .tline .dnum.today').count() === 1,
+  'the Timeline tab: a line per row, its bar over its days on a ruler of days (Write spec 20 to 22, Review 27 to 28), today marked');
+  await t.shot('db-timeline');
+  await t.page.locator('.db .tline .line[data-task="Write spec"] .bar .grip.end').scrollIntoViewIfNeeded();
+  const endGrip = await t.page.locator('.db .tline .line[data-task="Write spec"] .bar .grip.end').boundingBox();
+  await drag({ x: endGrip.x + endGrip.width / 2, y: endGrip.y + endGrip.height / 2 }, { x: await dayX(`${month}-24`), y: endGrip.y + endGrip.height / 2 });
+  await t.ok('db-timeline', async () => (await spanned('Write spec')) === '20,21,22,23,24' && new RegExp(`^Due: ${month}-20/${month}-24$`, 'm').test(await saved(t, 'Write spec')),
+    "Write spec's right end dragged to the 24th: 20 to 24 in the file");
+  await t.key(`${t.mod}+z`);
+  await t.ok('db-timeline', async () => (await spanned('Write spec')) === '20,21,22', '⌘Z puts it back on 20 to 22');
+  await t.page.hover('.db .tline .line[data-task="Write spec"]');
+  await t.click('.db .tline button[aria-label="Add a task under Write spec"]');
+  await t.page.waitForSelector('.box input');
+  await t.type('Outline');
+  await t.key('Enter');
+  await t.page.waitForSelector('.db .tline .line[data-task="Outline"]');
+  await t.ok('db-timeline-sub', async () => {
+    const order = await tasks(), i = order.findIndex((x) => x.startsWith('Write spec@')), parentPad = +order[i].split('@')[1];
+    return order[i + 1]?.startsWith('Outline@') && +order[i + 1].split('@')[1] > parentPad
+      && /^Parent: \["\[\[Write spec\]\]"\]$/m.test(await saved(t, 'Outline')) && /"name": ?"Parent",\s*"type": ?"relation"/.test(await t.markdown());
+  }, "a line's + and a name make Outline under Write spec, indented, with Parent: [[Write spec]]; the database gains a Parent relation to itself");
+  const outline = await t.page.locator('.db .tline .line[data-task="Outline"] .track').boundingBox();
+  const y = outline.y + outline.height / 2;
+  await drag({ x: await dayX(`${month}-21`), y }, { x: await dayX(`${month}-25`), y });
+  await t.ok('db-timeline-sub', async () => (await spanned('Outline')) === '21,22,23,24,25' && new RegExp(`^Due: ${month}-21/${month}-25$`, 'm').test(await saved(t, 'Outline'))
+    && await t.page.locator('.db .tline .line[data-task="Write spec"] .under').count() === 1,
+  "Outline's empty row dragged across 21 to 25 gives it those days; Write spec's line shows the run of its sub-tasks under its bar");
+  await t.shot('db-timeline-sub');
+  await t.click('.db .tline button[aria-label="Hide the tasks under Write spec"]');
+  await t.ok('db-timeline-sub', async () => !(await tasks()).some((x) => x.startsWith('Outline@')), "Write spec's fold hides Outline");
+  await t.click('.db .tline button[aria-label="Show the tasks under Write spec"]');
+
   await t.click('.db .views button[role="tab"]:has-text("Table")');
   const spec = await rowOf(t, 'Write spec');
   await t.page.hover(spec);

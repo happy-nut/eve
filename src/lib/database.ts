@@ -9,7 +9,7 @@ export interface PropDef {
   relation?: string; of?: string; fn?: RollupFn;
   expr?: string;
 }
-export type ViewKind = 'table' | 'board' | 'calendar' | 'gallery';
+export type ViewKind = 'table' | 'board' | 'calendar' | 'timeline' | 'gallery';
 export interface DbSchema {
   title: string;
   props: PropDef[];
@@ -29,7 +29,7 @@ export const ROLLUPS: { fn: RollupFn; label: string }[] = [
   { fn: 'max', label: 'Max' }, { fn: 'list', label: 'Show the values' }, { fn: 'checked', label: 'Percent checked' },
 ];
 export const VIEWS: { view: ViewKind; label: string }[] = [
-  { view: 'table', label: 'Table' }, { view: 'board', label: 'Board' }, { view: 'calendar', label: 'Calendar' }, { view: 'gallery', label: 'Gallery' },
+  { view: 'table', label: 'Table' }, { view: 'board', label: 'Board' }, { view: 'calendar', label: 'Calendar' }, { view: 'timeline', label: 'Timeline' }, { view: 'gallery', label: 'Gallery' },
 ];
 export const NAME = 'Name';
 export const computed = (t: PropType) => t === 'rollup' || t === 'formula';
