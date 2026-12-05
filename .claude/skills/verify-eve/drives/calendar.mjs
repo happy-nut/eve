@@ -146,6 +146,35 @@ export default async (t) => {
   await t.click('.menu button[role="menuitem"]:has-text("Schedule")');
   await t.ok('calendar-shown', async () => (await planned('Dentist')).join() === on(10), 'ticked again, they are back');
 
+  await t.click('.calendar .views button:has-text("Week")');
+  const day = await t.page.evaluate(() => document.querySelector('.wk .wday.cursor')?.dataset.day);
+  await t.ok('calendar-week', async () => (await t.page.$$('.wk .wday')).length === 7 && !!day && (await t.page.$$('.wk .col')).length === 7,
+    'Week shows seven days by the hour, the cursor on one of them');
+  await t.page.evaluate(() => { const h = document.querySelector('.wk .hours'); h.scrollTop = h.scrollHeight * (12 / 24); });
+  const col = await t.page.evaluate((d) => { const r = document.querySelector(`.wk .col[data-day="${d}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y, h: r.height }; }, day);
+  await t.page.mouse.move(col.x, col.y + col.h * (14 / 24) + 4);
+  await t.page.mouse.down();
+  await t.page.mouse.move(col.x, col.y + col.h * (14.75 / 24), { steps: 5 });
+  await t.page.mouse.up();
+  await t.page.locator('.event-sheet .ename').waitFor();
+  await t.ok('calendar-week', () => t.page.evaluate((d) => document.querySelector('.event-sheet input[aria-label="Starts"]')?.value === '14:00'
+    && document.querySelector('.event-sheet input[aria-label="Ends"]')?.value === '15:00' && !document.querySelector('.event-sheet input.switch').checked
+    && document.querySelector('.event-sheet .eday.on')?.dataset.day === d, day),
+  'a drag down a day from 14:00 to 15:00 opens the New event sheet on that day at those hours');
+  await t.type('Focus');
+  await t.key('Enter');
+  await t.page.locator('.wk .block:has-text("Focus")').waitFor();
+  await t.ok('calendar-week', () => t.page.evaluate((d) => {
+    const b = document.querySelector(`.wk .col[data-day="${d}"] .block`), col = b?.parentElement.getBoundingClientRect(), r = b?.getBoundingClientRect();
+    return b?.textContent === '14:00Focus' && Math.abs((r.top - col.top) / col.height * 24 - 14) < 0.1;
+  }, day), 'Focus stands in that day at 14:00, as tall as its hour');
+  await t.shot('week');
+  await t.click('.wk .block:has-text("Focus")');
+  await t.ok('calendar-week', async () => (await t.markdown()).startsWith('# Focus'), "a click on it opens its page");
+  await t.click('aside [data-row]:has-text("Daily")');
+  await t.ok('calendar-week', async () => !!(await t.page.$('.wk')), 'the calendar opens again by the week');
+  await t.click('.calendar .views button:has-text("Month")');
+
   await t.key('ArrowRight');
   await t.key('Enter');
   await t.ok('calendar-day', () => t.page.evaluate((k) => document.querySelector('.card-page .tiptap')?.textContent.startsWith(k), key(tomorrow)),

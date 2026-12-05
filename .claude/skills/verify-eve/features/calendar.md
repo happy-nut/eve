@@ -23,6 +23,10 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   and `In` for the database when there are several. Each run of days in a row is one row, `Due: 2026-12-15T09:30/2026-12-17T10:00`,
   its reminder an `@2026-12-15 09:20 ⏰` line in its page (rung by the Mac and the phone as any reminder); `Add 2 events` says
   how many. A bar with hours reads `09:30 Standup`.
+- `calendar-week`: the bar's `Month` `Week` switch (kept on this device) shows the cursor's week by the hour: a day's
+  events with hours as blocks at their hours (ones at the same time side by side), the rest along the top, a red line at
+  now. A drag down a day (a tap on a phone) opens the New event sheet on that day at those hours; a click on a block opens its
+  page; ‹ › go a week.
 - `calendar-shown`: the bar's eye (`Schedules shown here`) lists every database with a date, ticked when shown; one
   unticked leaves the calendar on every device (kept on the calendar's own page as `Hidden schedules`).
 - `calendar-day`: Enter (or a click) on a day opens its note floating over the calendar (`.card-page`), titled

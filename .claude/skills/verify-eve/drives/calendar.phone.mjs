@@ -27,6 +27,18 @@ export default async (t) => {
   await t.shot('event-sheet');
   await t.page.tap('.event-sheet .actions button:has-text("Cancel")');
 
+  await t.page.tap('.calendar .views button:has-text("Week")');
+  await t.page.evaluate(() => { const h = document.querySelector('.wk .hours'); h.scrollTop = h.scrollHeight * (9 / 24); });
+  await t.shot('week-grid');
+  const col = await t.page.evaluate((k) => { const r = document.querySelector(`.wk .col[data-day="${k}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y, h: r.height }; }, todayKey());
+  await t.page.touchscreen.tap(col.x, col.y + col.h * (10.2 / 24));
+  await t.page.waitForSelector('.event-sheet .ename', { timeout: 3000 });
+  await t.ok('calendar-week', () => t.page.evaluate(() => document.querySelector('.event-sheet input[aria-label="Starts"]')?.value === '10:00'
+    && document.querySelector('.event-sheet input[aria-label="Ends"]')?.value === '11:00'), 'on a phone, Week fits seven days, and a tap at 10:00 on today opens the sheet from 10:00 to 11:00');
+  await t.shot('week');
+  await t.page.tap('.event-sheet .actions button:has-text("Cancel")');
+  await t.page.tap('.calendar .views button:has-text("Month")');
+
   await t.page.tap('.calendar .day.today');
   await t.ok('calendar-phone', () => t.page.evaluate((k) => {
     const card = document.querySelector('.card-page');

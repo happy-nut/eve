@@ -16,9 +16,9 @@
   let name = $state('');
   let days = $state(new Set(ui.eventReq?.days ?? []));
   let into = $state(ui.eventReq?.into ?? '');
-  let allDay = $state(true);
-  let start = $state('09:00');
-  let end = $state('10:00');
+  let allDay = $state(!ui.eventReq?.time);
+  let start = $state(ui.eventReq?.time?.start ?? '09:00');
+  let end = $state(ui.eventReq?.time?.end ?? '10:00');
   let remind = $state('off');
   let cursor = $state(first);
   let shown = $state(first.slice(0, 7));

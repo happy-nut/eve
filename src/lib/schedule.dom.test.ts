@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { eventsOf, plannedIn, scheduleBody, sourceOf } from './schedule';
+import { eventsOf, plannedIn, scheduleBody, sourceOf, weekLayout } from './schedule';
 import { hoursOf } from './database';
 import type { PropValue } from './notes.svelte';
 
@@ -55,4 +55,27 @@ test('a reminder rings before the start of each event: at its hour, or at 9:00 o
     .toEqual(['@2026-12-01 09:00 ⏰', '@2026-12-03 09:00 ⏰']);
   expect(eventsOf({ name: 'Rent', days: ['2026-12-01'], time: { start: '00:10', end: '01:00' }, remindMinutesBefore: 1440 }).map((m) => m.reminder))
     .toEqual(['@2026-11-30 00:10 ⏰']);
+});
+
+test('a week by the hour: one day with hours is a block at its hours, side by side with the ones it overlaps; days without hours, or many days, go along the top', () => {
+  const week = ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12'];
+  const rows = [
+    ['standup', '2026-12-07T09:30/2026-12-07T10:00'],
+    ['review', '2026-12-07T09:45/2026-12-07T11:00'],
+    ['lunch', '2026-12-07T12:00/2026-12-07T13:00'],
+    ['call', '2026-12-07T10:30/2026-12-07T10:30'],
+    ['trip', '2026-12-08/2026-12-09'],
+    ['late', '2026-12-08T22:00/2026-12-09T01:00'],
+    ['dentist', '2026-12-10'],
+    ['away', '2026-12-20T09:00/2026-12-20T10:00'],
+  ].map(([id, Start]) => ({ id, parent: 'w', deleted: false, props: { Start } }));
+  const { top, blocks } = weekLayout(plannedIn([sourceOf(work)!], rows), week);
+  const at = Object.fromEntries(blocks.map((b) => [b.row.row.id, [b.day, b.from, b.to, b.col, b.cols]]));
+  expect(at).toEqual({
+    standup: [1, 570, 600, 0, 2],
+    review: [1, 585, 660, 1, 2],
+    call: [1, 630, 660, 0, 2],
+    lunch: [1, 720, 780, 0, 1],
+  });
+  expect(top.map((p) => p.row.id).sort()).toEqual(['dentist', 'late', 'trip']);
 });

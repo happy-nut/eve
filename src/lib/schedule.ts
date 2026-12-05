@@ -57,3 +57,33 @@ export function eventsOf(e: NewEvent): { value: string; reminder: string | null 
     return { value, reminder: `@${dayKey(at)} ${time} ⏰` };
   });
 }
+
+export const MIN_BLOCK_MINUTES = 30;
+export const minutesOf = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+/** an event's place in a week drawn by the hour: `day` of the week, `from`/`to` minutes into it, `col` of `cols` side by side */
+export interface Block<T> { readonly row: Planned<T>; readonly day: number; readonly from: number; readonly to: number; readonly col: number; readonly cols: number }
+
+export function weekLayout<T>(planned: readonly Planned<T>[], week: readonly string[]): { top: Planned<T>[]; blocks: Block<T>[] } {
+  const top: Planned<T>[] = [];
+  const timed: { row: Planned<T>; day: number; from: number; to: number }[] = [];
+  for (const p of planned) {
+    if (p.span.end < week[0] || p.span.start > week[week.length - 1]) continue;
+    if (!p.hours || p.span.end > p.span.start) { top.push(p); continue; }
+    const from = minutesOf(p.hours.start);
+    timed.push({ row: p, day: week.indexOf(p.span.start), from, to: Math.max(minutesOf(p.hours.end), from + MIN_BLOCK_MINUTES) });
+  }
+  timed.sort((a, b) => a.day - b.day || a.from - b.from || b.to - a.to);
+  const blocks: Block<T>[] = [];
+  let cluster: { b: (typeof timed)[number]; col: number }[] = [], ends: number[] = [], reach = -1, day = -1;
+  const close = () => { for (const { b, col } of cluster) blocks.push({ ...b, col, cols: ends.length }); cluster = []; ends = []; };
+  for (const b of timed) {
+    if (b.day !== day || b.from >= reach) { close(); day = b.day; reach = -1; }
+    const free = ends.findIndex((end) => end <= b.from);
+    const col = free < 0 ? ends.length : free;
+    ends[col] = b.to;
+    reach = Math.max(reach, b.to);
+    cluster.push({ b, col });
+  }
+  close();
+  return { top, blocks };
+}

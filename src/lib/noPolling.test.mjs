@@ -21,6 +21,7 @@ const ALLOWED = [
   // timers on a clock or a gesture, not waits for something to be drawn
   { file: 'FlowEditor.svelte', at: 'interval', why: 'a line dragged to the edge scrolls the drawing every 30 ms while it is held there' },
   { file: 'lib/reminder.ts', at: 'interval', why: 'reminders are due by the clock' },
+  { file: 'WeekView.svelte', at: 'interval', why: "the week's line for now moves with the clock" },
   { file: 'lib/diagramMotion.ts', at: 'interval', why: 'a diagram played step by step, one step every STEP_MS' },
   { file: 'lib/selectionLayer.ts', at: 'interval', why: 'a reflow moves the selected text without an event (ResizeObserver does not see a line moving inside a box that keeps its size)' },
   { file: 'lib/sync.svelte.ts', at: 'interval', why: '"synced 3 min ago" is a clock' },

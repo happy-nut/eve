@@ -1,6 +1,7 @@
 <script module lang="ts">
   let kept = '';
   let keptShown = '';
+  type View = 'month' | 'week';
 </script>
 
 <script lang="ts">
@@ -16,6 +17,9 @@
   import { eventsOf, plannedIn, scheduleBody, sourceOf, type Planned } from './lib/schedule';
   import { titleOf, type Note } from './lib/notes.svelte';
   import Icon from './Icon.svelte';
+  import WeekView from './WeekView.svelte';
+  import { save, saved } from './lib/stored';
+  import type { Hours } from './lib/database';
 
   let { onpick, ontemplate }: { onpick: (key: string) => void; ontemplate: () => void } = $props();
 
@@ -24,6 +28,8 @@
   let cursor = $state(opening);
   let shown = $state(keptShown || opening.slice(0, 7));
   $effect(() => { kept = cursor; keptShown = shown; });
+  let view = $state<View>(saved<View>('eve.calendar.view', 'month') === 'week' ? 'week' : 'month');
+  function setView(v: View) { view = v; save('eve.calendar.view', v); void moveTo(cursor); }
   function focusCursorIfNothingFocused() {
     if (!document.activeElement || document.activeElement === document.body) void moveTo(cursor);
   }
@@ -45,7 +51,8 @@
   });
   const parse = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
   const cells = $derived(monthGrid(+shown.slice(0, 4), +shown.slice(5, 7) - 1));
-  const title = $derived(monthName(`${shown}-01`));
+  const title = $derived(monthName(view === 'week' ? cursor : `${shown}-01`));
+  const week = $derived(Array.from({ length: 7 }, (_, i) => shiftDays(cursor, i - parse(cursor).getDay())));
   const weeks = $derived(Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7)));
   const sources = $derived(notes.pages.flatMap((p) => sourceOf(p) ?? []));
   const shownSources = $derived(sources.filter((s) => !notes.calendar.hidden.includes(s.id)));
@@ -59,15 +66,15 @@
     return m;
   });
 
-  let grid: HTMLDivElement;
-  async function moveTo(key: string, focus = true, turn = !cells.some((c) => c.key === key)) {
+  let grid = $state<HTMLDivElement>();
+  async function moveTo(key: string, focus = true, turn = view === 'week' || !cells.some((c) => c.key === key)) {
     cursor = key;
     if (turn) shown = key.slice(0, 7);
     await tick();
-    if (focus) grid?.querySelector<HTMLElement>('.day.cursor')?.focus();
+    if (focus) grid?.querySelector<HTMLElement>('[data-day].cursor')?.focus();
   }
   const shift = (days: number) => shiftDays(cursor, days);
-  const shiftMonth = (by: number) => shiftMonths(cursor.startsWith(shown) ? cursor : `${shown}-01`, by);
+  const shiftMonth = (by: number) => (view === 'week' ? shift(by * 7) : shiftMonths(cursor.startsWith(shown) ? cursor : `${shown}-01`, by));
   async function remove(key: string) {
     const n = notes.daily.find((x) => x.id === dailyId(key));
     if (!n) return;
@@ -84,11 +91,11 @@
   }
 
   const scheduleName = (id: string) => titleOf(notes.all.find((n) => n.id === id)!);
-  async function newEvent(span: Span) {
+  async function newEvent(span: Span, time?: Hours) {
     const days: string[] = [];
     for (let d = span.start; d <= span.end; d = shiftDays(d, 1)) days.push(d);
     const into = shownSources[0]?.id ?? sources[0]?.id ?? '';
-    const e = await ui.newEvent(days, into, sources.map((s) => ({ id: s.id, label: scheduleName(s.id) })));
+    const e = await ui.newEvent(days, into, sources.map((s) => ({ id: s.id, label: scheduleName(s.id) })), time);
     if (e) {
       const id = e.into || notes.addImported(scheduleBody()).id;
       const date = sources.find((s) => s.id === id)?.date ?? 'Due';
@@ -110,7 +117,7 @@
   let dragged = false;
   const inMaking = (key: string) => !!making && making.from !== making.to && (making.from <= key ? key <= making.to : making.to <= key && key <= making.from);
   const dayAt = (x: number, y: number) =>
-    document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('.calendar .day[data-day]')).find((el) => el && grid.contains(el))?.dataset.day ?? null;
+    document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('.calendar .day[data-day]')).find((el) => el && grid?.contains(el))?.dataset.day ?? null;
   function pressDay(e: PointerEvent, from: string) {
     if (e.button !== 0 || e.pointerType === 'touch') return;
     making = { from, to: from };
@@ -174,6 +181,11 @@
   <div class="bar" onkeydown={(e) => { if (e.key.startsWith('Arrow')) onKey(e); }}>
     <span class="month">{title}</span>
     <span class="gap"></span>
+    <span class="break"></span>
+    <div class="views" role="group" aria-label="View">
+      <button aria-pressed={view === 'month'} onclick={() => setView('month')}>Month</button>
+      <button aria-pressed={view === 'week'} onclick={() => setView('week')}>Week</button>
+    </div>
     <button class="tool add-event" onclick={() => void newEvent({ start: cursor, end: cursor })}>
       <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
       Event
@@ -187,10 +199,16 @@
       <svg viewBox="0 0 16 16"><path d="M4 1.5h5L12.5 5v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2.5a1 1 0 0 1 1-1z"/><path d="M9 1.5V5h3.5M5.5 8.5h5M5.5 11h3"/></svg>
       <span class="word">Template</span>
     </button>
-    <button class="nav" aria-label="Previous month" data-tip="Previous month" data-keys="Mod-ArrowLeft" onclick={() => moveTo(shiftMonth(-1), true, true)}><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+    <button class="nav" aria-label="Previous {view}" data-tip="Previous {view}" data-keys="Mod-ArrowLeft" onclick={() => moveTo(shiftMonth(-1), true, true)}><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
     <button class="today-btn" onclick={() => moveTo(today, true, true)}>Today</button>
-    <button class="nav" aria-label="Next month" data-tip="Next month" data-keys="Mod-ArrowRight" onclick={() => moveTo(shiftMonth(1), true, true)}><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+    <button class="nav" aria-label="Next {view}" data-tip="Next {view}" data-keys="Mod-ArrowRight" onclick={() => moveTo(shiftMonth(1), true, true)}><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
   </div>
+  {#if view === 'week'}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="weekly" bind:this={grid} onkeydown={onKey}>
+      <WeekView {week} {today} {cursor} {planned} onpick={(k) => { cursor = k; onpick(k); }} onopen={openEvent} onnew={(span, time) => void newEvent(span, time)} />
+    </div>
+  {:else}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="grid" bind:this={grid} onkeydown={onKey}>
     <div class="week wds">{#each weekdays as w, i (i)}<span class="wd">{w}</span>{/each}</div>
@@ -217,6 +235,7 @@
       </div>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -234,6 +253,20 @@
   .bar { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }
   .month { font-size: 15px; font-weight: 600; color: var(--fg); white-space: nowrap; }
   .gap { flex: 1; }
+  .weekly { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .views { display: inline-flex; padding: 2px; margin-right: 6px; border-radius: 9px; background: var(--bg-input); }
+  .views button {
+    height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--fg-dim); font: inherit; font-size: 12.5px;
+  }
+  .views button[aria-pressed='true'] { background: var(--bg-pop); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  :global(html.mobile) .views button { height: 30px; padding: 0 9px; font-size: 13.5px; }
+  .break { display: none; }
+  :global(html.mobile) .bar { flex-wrap: wrap; row-gap: 8px; }
+  :global(html.mobile) .bar > * { order: 4; }
+  :global(html.mobile) .bar > .month, :global(html.mobile) .bar > .gap { order: 0; }
+  :global(html.mobile) .bar > .nav, :global(html.mobile) .bar > .today-btn { order: 1; }
+  :global(html.mobile) .bar > .break { order: 2; display: block; flex-basis: 100%; }
+  :global(html.mobile) .bar > .views { order: 3; margin-right: auto; }
   .nav, .today-btn {
     height: 30px; border: 0; border-radius: 8px; background: none; color: var(--fg-dim); font: inherit; font-size: 13px;
     display: inline-flex; align-items: center; justify-content: center; transition: background 0.12s, color 0.12s;

@@ -3,6 +3,7 @@ import { focusWithCaret, type Box } from './popup';
 import { isMobile, memMark } from './platform';
 import { letGo, shifting, shiftingUntil } from './focusWatch';
 import type { NewEvent } from './schedule';
+import type { Hours } from './database';
 export interface MenuItem { label: string; run?: () => void; keys?: string; sep?: boolean; disabled?: boolean; danger?: boolean; hide?: boolean; checked?: boolean;
   swatch?: string;
   icon?: string;
@@ -14,7 +15,7 @@ interface Pending { message: string; input?: string; danger?: boolean; yes?: str
   command?: string; resolve: (v: string | null) => void }
 
 export interface EventReq {
-  days: string[]; into: string; schedules: { id: string; label: string }[];
+  days: string[]; into: string; schedules: { id: string; label: string }[]; time?: Hours;
   resolve: (e: (NewEvent & { into: string }) | null) => void;
 }
 
@@ -284,11 +285,11 @@ class Ui {
   }
   eventReq = $state<EventReq | null>(null);
   private eventOff: (() => void) | undefined;
-  newEvent(days: string[], into: string, schedules: EventReq['schedules']): Promise<(NewEvent & { into: string }) | null> {
+  newEvent(days: string[], into: string, schedules: EventReq['schedules'], time?: Hours): Promise<(NewEvent & { into: string }) | null> {
     this.doneEvent(null);
     return new Promise((resolve) => {
       this.eventOff = this.layers.push({ id: 'event', close: () => this.doneEvent(null), closesOnEsc: true, grabsKeys: true, modal: true, ownSelector: '.event-sheet', restoresOnPhone: true });
-      this.eventReq = { days, into, schedules, resolve };
+      this.eventReq = { days, into, schedules, ...(time ? { time } : {}), resolve };
     });
   }
   doneEvent(e: (NewEvent & { into: string }) | null) {

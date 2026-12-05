@@ -75,6 +75,7 @@ missing here). A new screen gets a feature file, or a sub-feature in one, proved
 - `TabBar.svelte`: [tabs](./tabs.md)
 - `CalendarPage.svelte`: [calendar](./calendar.md)
 - `EventSheet.svelte`: [calendar](./calendar.md)
+- `WeekView.svelte`: [calendar](./calendar.md)
 - `DateMenu.svelte`: [calendar](./calendar.md), [links](./links.md)
 - `TrashPanel.svelte`: [history-trash](./history-trash.md)
 - `HistoryPanel.svelte`: [history-trash](./history-trash.md)
