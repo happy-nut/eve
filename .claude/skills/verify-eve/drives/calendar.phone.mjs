@@ -25,6 +25,14 @@ export default async (t) => {
     return Math.abs(r.bottom - innerHeight) < 2 && r.width > innerWidth - 2
       && [...document.querySelectorAll('.event-sheet .eday.on')].map((d) => d.dataset.day).join() === want;
   }, days.slice(3, 17).join()), '+ Event on a phone opens the sheet from the bottom; a tap on the 4th and one on the 17th pick the 4th to the 17th');
+  await t.ok('calendar-event-sheet', () => t.page.evaluate(() => {
+    const on = [...document.querySelectorAll('.event-sheet .eday.on')], st = (d) => getComputedStyle(d);
+    const mid = on.filter((d) => d.classList.contains('joinl') && d.classList.contains('joinr') && d.parentElement.children.length);
+    const inner = mid.filter((d) => d.getBoundingClientRect().left > on[0].parentElement.getBoundingClientRect().left + 5 && d.getBoundingClientRect().right < on[0].parentElement.getBoundingClientRect().right - 5);
+    const a = inner[0].getBoundingClientRect(), b = inner[0].nextElementSibling.getBoundingClientRect();
+    return inner.length > 0 && inner.every((d) => st(d).borderTopLeftRadius === '0px' && st(d).borderTopRightRadius === '0px') && Math.abs(b.left - a.right) < 1
+      && st(on[0]).borderTopLeftRadius !== '0px' && st(on.at(-1)).borderTopRightRadius !== '0px';
+  }), 'the days picked are drawn as one long band, round only at its ends and at the ends of a week');
   await t.shot('event-sheet');
   await t.page.tap('.event-sheet .actions button:has-text("Cancel")');
 

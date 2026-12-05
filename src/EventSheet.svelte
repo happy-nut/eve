@@ -165,14 +165,14 @@
   .egrid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
   .ewd { text-align: center; font-size: 11px; color: var(--fg-dim); padding-bottom: 4px; }
   .eday {
-    height: 34px; border: 0; border-radius: 17px; background: none; color: var(--fg); font: inherit; font-variant-numeric: tabular-nums;
+    --round: 17px; height: 34px; margin: 0; border: 0; border-radius: var(--round); background: none; color: var(--fg); font: inherit; font-variant-numeric: tabular-nums;
   }
-  :global(html.mobile) .eday { height: 40px; border-radius: 20px; }
+  :global(html.mobile) .eday { height: 40px; --round: 20px; }
   .eday.out { color: var(--fg-dim); }
   .eday:hover { background: var(--bg-hover); }
   .eday.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-  .eday.joinl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-  .eday.joinr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .eday.joinl:not(:nth-child(7n + 8)) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .eday.joinr:not(:nth-child(7n + 14)) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .eday:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .picked { margin: 8px 0 0; min-height: 1.4em; font-weight: 600; }
   .how { margin: 2px 0 10px; color: var(--fg-dim); font-size: 12px; }
