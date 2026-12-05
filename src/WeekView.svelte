@@ -77,7 +77,7 @@
   <div class="hours" bind:this={hours}>
     <div class="canvas">
       <div class="gutter">
-        {#each Array.from({ length: 23 }, (_, i) => i + 1) as h (h)}<span class="hl" style:top="calc(var(--hour) * {h})">{hourLabel(h)}</span>{/each}
+        {#each Array.from({ length: 23 }, (_, i) => i + 1) as h (h)}<span class="hl" style:top="calc(var(--hour) * {h})"><span class="long">{hourLabel(h)}</span><span class="short">{h}</span></span>{/each}
       </div>
       {#each week as k, i (k)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -147,8 +147,11 @@
   }
   .now { position: absolute; left: -1px; right: 0; height: 2px; margin-top: -1px; background: #ff453a; pointer-events: none; }
   .now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff453a; }
-  :global(html.mobile) .wk { --hour: 44px; --gutter: 34px; }
-  :global(html.mobile) .hl { right: 4px; font-size: 9.5px; }
+  :global(html.mobile) .wk { --hour: 44px; --gutter: 28px; }
+  .hl .short { display: none; }
+  :global(html.mobile) .hl { right: 6px; font-size: 10.5px; }
+  :global(html.mobile) .hl .long { display: none; }
+  :global(html.mobile) .hl .short { display: inline; }
   :global(html.mobile) .wname { font-size: 10.5px; }
   :global(html.mobile) .wnum { font-size: 14px; width: 26px; height: 26px; line-height: 26px; }
   :global(html.mobile) .block { padding: 2px 3px; font-size: 10px; border-left-width: 2px; margin-left: 1px; }
