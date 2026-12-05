@@ -68,3 +68,16 @@ test("a group's page moved since stays where it was put; a note never goes under
   tree.toPages();
   expect([at(page).parent, at(plan.id).parent, at(plan.id).group, at(page).group]).toEqual([plan.id, undefined, undefined, undefined]);
 });
+
+test("a database's rows stay in the database: the page is in the list with nothing under it, its rows and their pages are not", () => {
+  const db = written('# Schedule DB\n\n```database\n{"title":"Schedule DB","props":[],"view":"calendar"}\n```\n');
+  const row = notes.addRow(db.id, 'Standup', {});
+  written('# Standup notes\n', row.id);
+  const page = written('# Plain page\n'), sub = written('# Plain sub\n', page.id);
+  const titles = tree.ordered().map((n) => titleOf(n));
+  expect(titles).toContain('Schedule DB');
+  expect(titles).not.toContain('Standup');
+  expect(titles).not.toContain('Standup notes');
+  expect(tree.visibleOrdered().some((n) => n.id === row.id)).toBe(false);
+  expect(tree.ordered().some((n) => n.id === sub.id)).toBe(true);
+});

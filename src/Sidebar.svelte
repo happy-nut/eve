@@ -51,7 +51,7 @@
     | { kind: 'empty'; key: string; text: string; depth: number };
   const rows = $derived.by((): Row[] => {
     if (q) return hits.length ? hits.map((n) => ({ kind: 'note', key: n.id, n, depth: 0 })) : [{ kind: 'empty', key: 'empty:search', text: 'No matches', depth: 0 }];
-    return nested(notes.visible, (id) => tree.isFolded(id)).map(({ n, depth, kids }) => ({ kind: 'note', key: n.id, n, depth, kids }));
+    return nested(notes.visible, (id) => tree.isFolded(id), notes.holdsRows).map(({ n, depth, kids }) => ({ kind: 'note', key: n.id, n, depth, kids }));
   });
 
   $effect(() => {
@@ -124,7 +124,7 @@
     const pagesUnder = (p: string) => notes.visible.filter((x) => parentOfNote(x) === p && x.id !== drag?.note);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const below = e.clientY >= r.top + r.height / 2;
-    const kids = below && !tree.isFolded(n.id) ? pagesUnder(n.id) : [];
+    const kids = below && !tree.isFolded(n.id) && !notes.holdsRows(n.id) ? pagesUnder(n.id) : [];
     let at: { parent: string; before: string | null; after?: string };
     if (!below) at = { parent: parentOfNote(n), before: n.id };
     else if (kids.length) at = { parent: n.id, before: kids[0].id };

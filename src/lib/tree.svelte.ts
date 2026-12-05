@@ -24,7 +24,7 @@ class Tree {
   saved = $state<Saved>({ folded: read<Saved>(LS).folded ?? read<OldGroups>(LEGACY_GROUPS_KEY).folded ?? [] });
 
   pages(hideFolded = false): Note[] {
-    return nested(notes.visible, hideFolded ? (id) => this.isFolded(id) : undefined).map((r) => r.n);
+    return nested(notes.visible, hideFolded ? (id) => this.isFolded(id) : undefined, notes.holdsRows).map((r) => r.n);
   }
   ordered() { return this.pages(); }
   visibleOrdered() { return this.pages(true); }

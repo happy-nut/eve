@@ -111,7 +111,7 @@
       run: () => notes.setCalendar({ hidden: hidden.includes(s.id) ? hidden.filter((h) => h !== s.id) : [...hidden, s.id] }),
     })));
   }
-  const openEvent = (n: Note) => { notes.currentId = n.id; };
+  const openEvent = (n: Note) => void ui.openPage(n.body, (md) => notes.update(n.id, md), undefined, () => n.id).then(() => notes.flush(n.id));
 
   let making = $state<{ from: string; to: string } | null>(null);
   let dragged = false;

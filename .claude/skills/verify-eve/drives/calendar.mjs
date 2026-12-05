@@ -99,9 +99,20 @@ export default async (t) => {
     && !(await t.page.$('.card-page')), 'days 11 to 12 dragged across, then a name, put Trip over both, no day opened');
   await t.page.mouse.move(5, 5);
   await t.shot('calendar-events');
+  await t.ok('calendar-event', () => t.page.evaluate(() => {
+    const rows = [...document.querySelectorAll('aside [data-row]')].map((r) => r.textContent.trim());
+    return rows.some((r) => r.includes('Schedule')) && !rows.some((r) => r.includes('Trip') || r.includes('Dentist'));
+  }), 'the events are not pages in the sidebar: only their Schedule database is');
   await t.click('.calendar .ev:has-text("Trip")');
-  await t.ok('calendar-event', () => t.page.evaluate(() => document.querySelector('.tiptap h1')?.textContent === 'Trip'), "a click on Trip's bar opens its page");
-  await t.click('aside [data-row]:has-text("Daily")');
+  await t.page.waitForSelector('.card-page .tiptap');
+  await t.ok('calendar-event', () => t.page.evaluate(() => document.querySelector('.card-page .tiptap h1')?.textContent === 'Trip' && !!document.querySelector('.calendar')),
+    "a click on Trip's bar opens it in a card over the calendar");
+  await t.page.locator('.card-page .tiptap').press('ControlOrMeta+ArrowDown');
+  await t.type('Pack the tent');
+  await t.shot('calendar-event-card');
+  await t.key('Escape');
+  await t.ok('calendar-event', async () => !(await t.page.$('.card-page')) && !!(await t.page.$('.calendar')) && /Pack the tent/.test(await fileOf('Trip')),
+    'what is written in the card is in Trip, and Esc puts the card away, the calendar where it was');
   await t.click('.calendar button.today-btn');
 
   const [p1, p2, p3] = today.getDate() < 12 ? [15, 17, 20] : [3, 5, 8];
@@ -170,7 +181,9 @@ export default async (t) => {
   }, day), 'Focus stands in that day at 14:00, as tall as its hour');
   await t.shot('week');
   await t.click('.wk .block:has-text("Focus")');
-  await t.ok('calendar-week', async () => (await t.markdown()).startsWith('# Focus'), "a click on it opens its page");
+  await t.page.waitForSelector('.card-page .tiptap');
+  await t.ok('calendar-week', () => t.page.evaluate(() => document.querySelector('.card-page .tiptap h1')?.textContent === 'Focus' && !!document.querySelector('.wk')), 'a click on it opens it in a card over the week');
+  await t.key('Escape');
   await t.click('aside [data-row]:has-text("Daily")');
   await t.ok('calendar-week', async () => !!(await t.page.$('.wk')), 'the calendar opens again by the week');
   await t.click('.calendar .views button:has-text("Month")');

@@ -9,8 +9,8 @@ a card page over it.
 
 - `db-new`: `/database` + Enter puts in a table `Untitled database` with Name, Status (select: Not started, In
   progress, Done) and Due (date), and a `+ New`. The note saves it as a ```` ```database ```` JSON block.
-- `db-row`: `+ New` adds a row (a page under this one) with the keyboard in its `Title` field; typing names it, and the
-  sidebar shows it under the page.
+- `db-row`: `+ New` adds a row (a page under this one) with the keyboard in its `Title` field; typing names it. It stays in
+  the database: the sidebar lists the database's page with nothing under it, as Notion does.
 - `db-cells`: a Status cell opens a menu of its choices; a Due cell is a date field; each value is a line of the row's
   front matter (`Status: In progress`, `Due: 2026-11-20`).
 - `db-props`: `+` (`Add a property`) → a kind (Text, Number, Select, Tags, Date, Checkbox, Relation, Rollup, Formula) →
@@ -121,7 +121,7 @@ kanban card page on a phone.
 - A row's page shows its body only; its properties are in its file, not drawn on the page.
 - The table and the phone's board are wider than the page: scroll a cell or a column into view before clicking it.
 - Delete row asks nothing (the row goes to the Trash); Delete card asks first.
-- A kanban card lives in the note's JSON, not as a page: the sidebar does not list it (a database row it does).
+- A kanban card lives in the note's JSON, not as a page: the sidebar does not list it (nor a database row).
 - A page with no parent has no crumbs: wait for it by the first line of `.tiptap`, not `.crumb.here`.
 - After a few added properties the `+` head is past the table's right edge: scroll it into view before clicking it.
 - A sort set in the table holds in the board too: the cards in a column follow it.

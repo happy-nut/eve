@@ -100,10 +100,11 @@ export function rankByTitle<T extends Pick<Note, 'body'>>(list: T[], q: string):
   return list.map((n) => ({ n, t: tier(n) })).sort((a, b) => a.t - b.t).map((x) => x.n);
 }
 
-export function nested(list: readonly Note[], folded?: (id: string) => boolean): { n: Note; depth: number; kids: boolean }[] {
+export function nested(list: readonly Note[], folded?: (id: string) => boolean, holdsRows?: (id: string) => boolean): { n: Note; depth: number; kids: boolean }[] {
   const ids = new Set(list.map((n) => n.id));
   const kids = new Map<string, Note[]>();
   for (const n of list) {
+    if (n.parent && ids.has(n.parent) && holdsRows?.(n.parent)) continue;
     const p = n.parent && ids.has(n.parent) ? n.parent : '';
     (kids.get(p) ?? kids.set(p, []).get(p)!).push(n);
   }
@@ -220,6 +221,9 @@ class NotesStore {
   get visible(): readonly Note[] { return this.#visible; }
   #visible = $derived(this.all.filter(inList).sort((a, b) => a.order - b.order || b.updatedAt - a.updatedAt));
   #pages = $derived(this.#visible.filter((n) => n.id !== CALENDAR_NOTE_ID));
+  #databases = $derived(new Set(this.#visible.filter((n) => n.body.includes('```database\n')).map((n) => n.id)));
+  /** a database page's children are its rows, shown in it and not under it in the list of pages */
+  holdsRows = (id: string): boolean => this.#databases.has(id);
   listOrder: { shown: () => readonly Note[]; all: () => readonly Note[] } = { shown: () => this.visible, all: () => this.visible };
   firstPage(): Note | undefined {
     const page = (n: Note) => n.id !== CALENDAR_NOTE_ID;

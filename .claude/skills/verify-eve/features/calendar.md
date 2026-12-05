@@ -15,8 +15,9 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   its last row, the last month's end in its first): only a step past the shown days, ⌘← ⌘→, ‹ › or Today turn the page.
 - `calendar-event`: the calendar draws every database row that has a date as a bar over its days, coloured by its Status. A
   day's `+` (on hover), a drag across days, or a day's right-click `New event…` opens the New event sheet on those days; a
-  name and Enter add a row to that database (with none, a new `Schedule` database). A click on a bar opens its page; a click
-  on a day still opens that day's note.
+  name and Enter add a row to that database (with none, a new `Schedule` database). The events are not pages in the
+  sidebar (a database's rows stay in it; only the `Schedule` page is listed). A click on a bar opens the event in a card
+  over the calendar (`.card-page`), Esc puts it away; a click on a day still opens that day's note.
 - `calendar-event-sheet`: the bar's `+ Event` (on a phone too) opens the New event sheet (`.event-sheet`) on the cursor's
   day: a name, a month where a tap puts a day in or takes it out and a drag paints over many, `All day` off for a start and
   an end hour, `Remind` (at the start, 10 / 30 minutes, an hour or a day before; all day: 9:00 on the day or the day before),
@@ -25,8 +26,8 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   how many. A bar with hours reads `09:30 Standup`.
 - `calendar-week`: the bar's `Month` `Week` switch (kept on this device) shows the cursor's week by the hour: a day's
   events with hours as blocks at their hours (ones at the same time side by side), the rest along the top, a red line at
-  now. A drag down a day (a tap on a phone) opens the New event sheet on that day at those hours; a click on a block opens its
-  page; ‹ › go a week.
+  now. A drag down a day (a tap on a phone) opens the New event sheet on that day at those hours; a click on a block opens it
+  in a card over the week; ‹ › go a week.
 - `calendar-shown`: the bar's eye (`Schedules shown here`) lists every database with a date, ticked when shown; one
   unticked leaves the calendar on every device (kept on the calendar's own page as `Hidden schedules`).
 - `calendar-day`: Enter (or a click) on a day opens its note floating over the calendar (`.card-page`), titled
@@ -68,7 +69,8 @@ The list then reads `🗓️  Daily notes`, Plan, Groceries, Reading list. Read 
   month's name and the grid's 42 `data-day`s are as before; on until the cursor leaves those days → the next month's name.
 - `calendar-event` **Events.** No database yet: hover the 10th, `.day-add` → `Name`, `Dentist`, Enter → a `.ev` Dentist over
   the 10th, its file `Due: <10th>`, a `Schedule` page with a database; the 11th's day dragged to the 12th → `Name`, `Trip`,
-  Enter → Trip over both, `Due: <11th>/<12th>`, no day's note opened; a click on Trip → its page.
+  Enter → Trip over both, `Due: <11th>/<12th>`, no day's note opened; the sidebar lists `Schedule` but neither event; a
+  click on Trip → a `.card-page` titled Trip over the calendar; `Pack the tent` typed there is in Trip's file after Esc.
 - `calendar-day` **A day.** `await t.key('Enter');` → `.card-page` with the day's title; `await t.type('Walked the dog'); await t.key('Escape');`
   The card closes, today's cell reads `Walked the dog`, and `localStorage` has `eve.notes.daily-2026-11-17`.
 - `calendar-template` `calendar-today` **Template.** `await t.click('.calendar button.tpl'); await t.type('Mood: '); await t.key('Escape');` then

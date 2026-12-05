@@ -66,8 +66,8 @@ export default async (t) => {
   await t.key('Enter');
   await t.ok('db-row', async () => {
     const page = await sideRow(t, 'Tasks'), child = await sideRow(t, 'Draft brief');
-    return page !== null && child !== null && child > page + 10 && (await saved(t, 'Draft brief')).includes('parent: ');
-  }, 'the row named Draft brief is listed in the sidebar under Tasks');
+    return page !== null && child === null && (await saved(t, 'Draft brief')).includes('parent: ');
+  }, 'the row named Draft brief is a page under Tasks, kept in the database and not listed in the sidebar');
   await t.shot('db-row');
 
   await t.click(`${lastRow} button.chips[aria-label="Status"]`);
