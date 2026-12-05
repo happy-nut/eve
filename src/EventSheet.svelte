@@ -6,7 +6,7 @@
   import { monthGrid } from './lib/daily';
   import { monthName, shiftDays, shiftMonths, weekdayNames } from './lib/date';
   import { followPointer } from './lib/followPointer';
-  import { runsOf } from './lib/schedule';
+  import { pickDay, runsOf } from './lib/schedule';
   import Scrim from './Scrim.svelte';
   import Select from './Select.svelte';
 
@@ -15,6 +15,7 @@
 
   let name = $state('');
   let days = $state(new Set(ui.eventReq?.days ?? []));
+  let from = $state<string | null>(null);
   let into = $state(ui.eventReq?.into ?? '');
   let allDay = $state(!ui.eventReq?.time);
   let start = $state(ui.eventReq?.time?.start ?? '09:00');
@@ -52,27 +53,33 @@
   let grid = $state<HTMLDivElement>();
   const dayAt = (x: number, y: number) =>
     document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('.event-sheet .eday[data-day]')).find((el) => el && grid?.contains(el))?.dataset.day ?? null;
-  function press(e: PointerEvent, from: string) {
+  function pick(d: string, one = false) {
+    const p = pickDay({ days: [...days], from }, d, one);
+    days = new Set(p.days);
+    from = p.from;
+    cursor = d;
+  }
+  function press(e: PointerEvent, at: string) {
     if (e.button !== 0) return;
     e.preventDefault();
-    cursor = from;
-    const was = new Set(days), adding = !was.has(from);
-    const paint = (to: string) => {
-      const next = new Set(was);
-      for (const d of between(from, to)) if (adding) next.add(d); else next.delete(d);
-      days = next;
-    };
-    paint(from);
-    followPointer({ press: e, holdPageScroll: true, move: (m) => { const at = dayAt(m.clientX, m.clientY); if (at) paint(at); }, up: () => {} });
-  }
-  function toggle(d: string) {
-    const next = new Set(days);
-    if (next.has(d)) next.delete(d); else next.add(d);
-    days = next;
+    cursor = at;
+    const one = e.metaKey || e.ctrlKey || e.shiftKey, was = new Set(days);
+    let moved = false;
+    followPointer({
+      press: e, holdPageScroll: true,
+      move: (m) => {
+        const to = dayAt(m.clientX, m.clientY);
+        if (!to || (!moved && to === at)) return;
+        moved = true;
+        from = null;
+        days = new Set([...(one ? was : []), ...between(at, to)]);
+      },
+      up: () => { if (!moved) pick(at, one); },
+    });
   }
   function gridKey(e: KeyboardEvent) {
     const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -7 : e.key === 'ArrowDown' ? 7 : 0;
-    if (e.key === ' ') { e.preventDefault(); toggle(cursor); return; }
+    if (e.key === ' ') { e.preventDefault(); pick(cursor, e.metaKey || e.ctrlKey || e.shiftKey); return; }
     if (!by) return;
     e.preventDefault();
     cursor = shiftDays(cursor, by);
@@ -102,10 +109,11 @@
       {@const on = days.has(c.key)}
       <button class="eday" data-day={c.key} class:out={!c.inMonth} class:on class:joinl={on && days.has(shiftDays(c.key, -1))}
         class:joinr={on && days.has(shiftDays(c.key, 1))} role="gridcell" aria-selected={on} tabindex={c.key === cursor ? 0 : -1}
-        onpointerdown={(e) => press(e, c.key)} onclick={(e) => { if (e.detail === 0) toggle(c.key); }}>{Number(c.key.slice(8))}</button>
+        onpointerdown={(e) => press(e, c.key)} onclick={(e) => { if (e.detail === 0) pick(c.key); }}>{Number(c.key.slice(8))}</button>
     {/each}
   </div>
-  <p class="picked">{days.size ? picked : 'Tap days, or drag across them'}</p>
+  <p class="picked">{days.size ? picked : 'No days'}</p>
+  <p class="how">{from ? 'Now tap the last day' : 'Tap the first day, then the last'}</p>
 
   <label class="row">
     <span>All day</span>
@@ -166,7 +174,9 @@
   .eday.joinl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .eday.joinr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .eday:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .picked { margin: 8px 0 10px; min-height: 1.4em; color: var(--fg-dim); }
+  .picked { margin: 8px 0 0; min-height: 1.4em; font-weight: 600; }
+  .how { margin: 2px 0 10px; color: var(--fg-dim); font-size: 12px; }
+  :global(html.mobile) .how { font-size: 13px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
   .row.hours { justify-content: flex-end; }
   .to { color: var(--fg-dim); }

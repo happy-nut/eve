@@ -120,14 +120,22 @@ export default async (t) => {
   await t.page.waitForSelector('.event-sheet .ename', { timeout: 3000 });
   await t.type('Standup');
   const sheetDay = async (n) => { const b = await t.page.locator(`.event-sheet .eday[data-day="${on(n)}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  await t.click(`.event-sheet .eday[data-day="${key(today)}"]`);
+  const selected = () => t.page.evaluate(() => [...document.querySelectorAll('.event-sheet .eday.on')].map((d) => d.dataset.day).join());
+  const how = () => t.page.evaluate(() => document.querySelector('.event-sheet .how')?.textContent);
+  await t.ok('calendar-event-sheet', async () => (await selected()) === key(today) && (await how()) === 'Tap the first day, then the last',
+    'Event opens a sheet on the day the cursor is on, saying to tap the first day, then the last');
+  await t.click(`.event-sheet .eday[data-day="${on(p1)}"]`);
+  await t.ok('calendar-event-sheet', async () => (await selected()) === on(p1) && (await how()) === 'Now tap the last day', 'a tap on a first day picks it alone and asks for the last');
+  await t.click(`.event-sheet .eday[data-day="${on(p3)}"]`);
+  await t.ok('calendar-event-sheet', async () => (await selected()).split(',').length === p3 - p1 + 1 && (await selected()).startsWith(on(p1)) && (await selected()).endsWith(on(p3))
+    && (await t.page.evaluate(() => document.querySelector('.event-sheet .actions .primary')?.textContent)) === 'Add',
+  'a tap on the last day picks every day from the first to it, one event');
   const s1 = await sheetDay(p1), s2 = await sheetDay(p2);
   await t.page.mouse.move(s1.x, s1.y); await t.page.mouse.down();
   await t.page.mouse.move(s2.x, s2.y, { steps: 5 }); await t.page.mouse.up();
-  await t.click(`.event-sheet .eday[data-day="${on(p3)}"]`);
-  const selected = () => t.page.evaluate(() => [...document.querySelectorAll('.event-sheet .eday.on')].map((d) => d.dataset.day).join());
+  await t.page.click(`.event-sheet .eday[data-day="${on(p3)}"]`, { modifiers: ['Meta'] });
   await t.ok('calendar-event-sheet', async () => (await selected()) === [on(p1), on(p1 + 1), on(p2), on(p3)].join(),
-    'Event opens a sheet on the day the cursor is on; a tap takes that day out, a drag across three days and a tap on a fourth put them in');
+    'a drag across three days picks them instead, and a ⌘-click puts a fourth day in on its own');
   await t.click('.event-sheet input.switch');
   await t.page.fill('.event-sheet input[aria-label="Starts"]', '09:30');
   await t.page.fill('.event-sheet input[aria-label="Ends"]', '10:00');

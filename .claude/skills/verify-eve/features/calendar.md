@@ -19,7 +19,7 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   sidebar (a database's rows stay in it; only the `Schedule` page is listed). A click on a bar opens the event in a card
   over the calendar (`.card-page`), Esc puts it away; a click on a day still opens that day's note.
 - `calendar-event-sheet`: the bar's `+ Event` (on a phone too) opens the New event sheet (`.event-sheet`) on the cursor's
-  day: a name, a month where a tap puts a day in or takes it out and a drag paints over many, `All day` off for a start and
+  day: a name, a month where a tap on the first day and one on the last pick every day between (`.how` under it says `Tap the first day, then the last`, then `Now tap the last day`; the month can be turned between the two), a drag across days picks them, and a ⌘/⇧-click puts one day in or takes it out (another event), `All day` off for a start and
   an end hour, `Remind` (at the start, 10 / 30 minutes, an hour or a day before; all day: 9:00 on the day or the day before),
   and `In` for the database when there are several. Each run of days in a row is one row, `Due: 2026-12-15T09:30/2026-12-17T10:00`,
   its reminder an `@2026-12-15 09:20 ⏰` line in its page (rung by the Mac and the phone as any reminder); `Add 2 events` says

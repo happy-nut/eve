@@ -17,13 +17,14 @@ export default async (t) => {
   await t.page.tap('.calendar button.add-event');
   await t.page.waitForSelector('.event-sheet .eday', { timeout: 3000 });
   const days = await t.page.$$eval('.event-sheet .eday:not(.out)', (ds) => ds.map((d) => d.dataset.day));
-  const others = days.filter((d) => d !== todayKey()).slice(0, 2);
-  for (const d of others) await t.page.tap(`.event-sheet .eday[data-day="${d}"]`);
+  const [first, last] = [days[3], days[16]];
+  await t.page.tap(`.event-sheet .eday[data-day="${first}"]`);
+  await t.page.tap(`.event-sheet .eday[data-day="${last}"]`);
   await t.ok('calendar-event-sheet', () => t.page.evaluate((want) => {
     const r = document.querySelector('.event-sheet').getBoundingClientRect();
     return Math.abs(r.bottom - innerHeight) < 2 && r.width > innerWidth - 2
       && [...document.querySelectorAll('.event-sheet .eday.on')].map((d) => d.dataset.day).join() === want;
-  }, [todayKey(), ...others].sort().join()), '+ Event on a phone opens the sheet from the bottom on today, and a tap puts a day in');
+  }, days.slice(3, 17).join()), '+ Event on a phone opens the sheet from the bottom; a tap on the 4th and one on the 17th pick the 4th to the 17th');
   await t.shot('event-sheet');
   await t.page.tap('.event-sheet .actions button:has-text("Cancel")');
 

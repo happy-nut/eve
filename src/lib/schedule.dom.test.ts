@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { eventsOf, plannedIn, scheduleBody, sourceOf, weekLayout } from './schedule';
+import { eventsOf, pickDay, plannedIn, scheduleBody, sourceOf, weekLayout } from './schedule';
 import { hoursOf } from './database';
 import type { PropValue } from './notes.svelte';
 
@@ -78,4 +78,16 @@ test('a week by the hour: one day with hours is a block at its hours, side by si
     lunch: [1, 720, 780, 0, 1],
   });
   expect(top.map((p) => p.row.id).sort()).toEqual(['dentist', 'late', 'trip']);
+});
+
+test('days are picked as a first day and a last: two taps make 4 to 17, across months too; a modifier adds or takes out one day', () => {
+  let p = pickDay({ days: ['2026-12-05'], from: null }, '2026-12-04');
+  expect(p).toEqual({ days: ['2026-12-04'], from: '2026-12-04' });
+  p = pickDay(p, '2026-12-17');
+  expect([p.days.length, p.days[0], p.days.at(-1), p.from]).toEqual([14, '2026-12-04', '2026-12-17', null]);
+  expect(pickDay(pickDay(p, '2027-01-03'), '2026-12-28').days).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+  expect(pickDay(pickDay(p, '2026-12-20'), '2026-12-20')).toEqual({ days: ['2026-12-20'], from: null });
+  const two = pickDay(p, '2026-12-24', true);
+  expect([two.days.length, two.days.includes('2026-12-24'), two.from]).toEqual([15, true, null]);
+  expect(pickDay(two, '2026-12-24', true).days.length).toBe(14);
 });

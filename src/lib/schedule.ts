@@ -37,6 +37,18 @@ export interface NewEvent { readonly name: string; readonly days: readonly strin
 
 const ALL_DAY_REMINDER_AT = '09:00';
 
+/** the days picked in the New event sheet, and the first day of a run waiting for its last */
+export interface Picking { readonly days: readonly string[]; readonly from: string | null }
+
+export function pickDay(p: Picking, day: string, one = false): Picking {
+  if (one) return { days: p.days.includes(day) ? p.days.filter((d) => d !== day) : [...p.days, day].sort(), from: null };
+  if (p.from === null) return { days: [day], from: day };
+  const [a, b] = p.from < day ? [p.from, day] : [day, p.from];
+  const days: string[] = [];
+  for (let d = a; d <= b; d = shiftDays(d, 1)) days.push(d);
+  return { days, from: null };
+}
+
 export function runsOf(days: readonly string[]): Span[] {
   const runs: { start: string; end: string }[] = [];
   for (const d of [...new Set(days)].sort()) {
