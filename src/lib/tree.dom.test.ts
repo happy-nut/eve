@@ -81,3 +81,29 @@ test("a database's rows stay in the database: the page is in the list with nothi
   expect(tree.visibleOrdered().some((n) => n.id === row.id)).toBe(false);
   expect(tree.ordered().some((n) => n.id === sub.id)).toBe(true);
 });
+
+test("the Daily calendar's Schedule is the calendar's own: neither it nor its events are pages in the list, and the calendar still finds it", () => {
+  const schedule = notes.makeSchedule();
+  const ev = notes.addRow(schedule.id, 'Dentist', { Due: '2026-12-10' });
+  const titles = tree.ordered().map((n) => titleOf(n));
+  expect(titles).not.toContain('Schedule');
+  expect(titles).not.toContain('Dentist');
+  expect(notes.visible.some((n) => n.id === schedule.id || n.id === ev.id)).toBe(false);
+  expect(notes.schedule?.id).toBe(schedule.id);
+});
+
+test('a Schedule the calendar made before it kept one of its own moves into the calendar when the notes load, its events with it', async () => {
+  const { serialize } = await import('./notes.svelte');
+  const { scheduleBody } = await import('./schedule');
+  for (const k of Object.keys(localStorage)) if (k.startsWith('eve.notes.')) localStorage.removeItem(k);
+  const mine = { id: 'old-schedule', body: scheduleBody(), updatedAt: 1, deleted: false, order: 0 };
+  localStorage.setItem('eve.notes.old-schedule', serialize(mine));
+  localStorage.setItem('eve.notes.old-trip', serialize({ id: 'old-trip', body: '# Trip\n', updatedAt: 1, deleted: false, order: 0, parent: 'old-schedule', props: { Due: '2026-12-04' } }));
+  localStorage.setItem('eve.notes.my-db', serialize({ id: 'my-db', body: '# Reading\n\n```database\n{"title":"Reading","props":[{"name":"Due","type":"date"}],"view":"table"}\n```\n', updatedAt: 1, deleted: false, order: 1 }));
+  await notes.load();
+  expect(notes.schedule?.id).toBe('old-schedule');
+  const titles = tree.ordered().map((n) => titleOf(n));
+  expect(titles).not.toContain('Schedule');
+  expect(titles).not.toContain('Trip');
+  expect(titles).toContain('Reading');
+});

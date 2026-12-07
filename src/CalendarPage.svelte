@@ -14,7 +14,7 @@
   import { monthName, shiftDays, shiftMonths } from './lib/date';
   import { weekBars, type Span } from './lib/database';
   import { followPointer } from './lib/followPointer';
-  import { eventsOf, plannedIn, scheduleBody, sourceOf, type Planned } from './lib/schedule';
+  import { eventsOf, plannedIn, sourceOf, type Planned } from './lib/schedule';
   import { titleOf, type Note } from './lib/notes.svelte';
   import Icon from './Icon.svelte';
   import WeekView from './WeekView.svelte';
@@ -54,7 +54,7 @@
   const title = $derived(monthName(view === 'week' ? cursor : `${shown}-01`));
   const week = $derived(Array.from({ length: 7 }, (_, i) => shiftDays(cursor, i - parse(cursor).getDay())));
   const weeks = $derived(Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7)));
-  const sources = $derived(notes.pages.flatMap((p) => sourceOf(p) ?? []));
+  const sources = $derived([...(notes.schedule ? [notes.schedule] : []), ...notes.pages].flatMap((p) => sourceOf(p) ?? []));
   const shownSources = $derived(sources.filter((s) => !notes.calendar.hidden.includes(s.id)));
   const planned = $derived(plannedIn(shownSources, notes.all));
   const barsOf = (week: readonly { key: string }[]) => weekBars(planned, (p: Planned<Note>) => p.span, week.map((c) => c.key));
@@ -97,7 +97,7 @@
     const into = shownSources[0]?.id ?? sources[0]?.id ?? '';
     const e = await ui.newEvent(days, into, sources.map((s) => ({ id: s.id, label: scheduleName(s.id) })), time);
     if (e) {
-      const id = e.into || notes.addImported(scheduleBody()).id;
+      const id = e.into || notes.makeSchedule().id;
       const date = sources.find((s) => s.id === id)?.date ?? 'Due';
       for (const ev of eventsOf(e)) notes.addRow(id, e.name, { [date]: ev.value }, ev.reminder ?? '');
       if (notes.calendar.hidden.includes(id)) notes.setCalendar({ hidden: notes.calendar.hidden.filter((h) => h !== id) });

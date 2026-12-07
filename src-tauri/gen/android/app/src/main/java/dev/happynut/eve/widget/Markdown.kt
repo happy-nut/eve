@@ -43,6 +43,7 @@ class Markdown(
         i++ // the closing fence
         out += when (lang) {
           "kanban" -> board(code.joinToString("\n"))
+          "database" -> dimmed("🗃️ " + (runCatching { JSONObject(code.joinToString("\n")).optString("title") }.getOrNull()?.ifBlank { null } ?: "Database"))
           "mermaid" -> dimmed("📊 Diagram") // the app draws it; a widget line has no room for the picture
           else -> codeBlock(code)
         }

@@ -33,6 +33,9 @@ export function plannedIn<T extends Pick<Note, 'parent' | 'deleted' | 'props'>>(
 export const scheduleBody = (): string =>
   `# ${SCHEDULE_NAME}\n\n\`\`\`database\n${serializeDb({ ...defaultDb(), title: SCHEDULE_NAME, view: 'calendar', dateBy: 'Due' })}\n\`\`\`\n`;
 
+export const madeByCalendar = (n: Pick<Note, 'body' | 'parent'>): boolean =>
+  !n.parent && n.body.startsWith(`# ${SCHEDULE_NAME}\n`) && parseDb(/```database\n([\s\S]*?)\n```/.exec(n.body)?.[1] ?? '')?.dateBy === 'Due';
+
 export interface NewEvent { readonly name: string; readonly days: readonly string[]; readonly time?: Hours; readonly remindMinutesBefore?: number | null }
 
 const ALL_DAY_REMINDER_AT = '09:00';

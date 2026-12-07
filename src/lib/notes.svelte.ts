@@ -6,6 +6,7 @@ import { randomIcon } from './icons';
 import { ui } from './ui.svelte';
 import { history, undoSource } from './history.svelte';
 import { legacyPlain, onlyHtml, plain, splitAlias, splitLink } from './markdown';
+import { madeByCalendar, scheduleBody } from './schedule';
 import { CALENDAR_NAME, CALENDAR_NOTE_ID, DAILY_TEMPLATE_ID, DEFAULT_TEMPLATE, dailyBody, dailyId, dayKey, isCalendarOwn, isDailyId, isWritten } from './daily';
 
 export { plain };
@@ -219,7 +220,8 @@ class NotesStore {
 
   get pages(): readonly Note[] { return this.#pages; }
   get visible(): readonly Note[] { return this.#visible; }
-  #visible = $derived(this.all.filter(inList).sort((a, b) => a.order - b.order || b.updatedAt - a.updatedAt));
+  #calendarOwn = $derived(new Set(this.all.filter((n) => n.parent === CALENDAR_NOTE_ID).map((n) => n.id)));
+  #visible = $derived(this.all.filter((n) => inList(n) && n.parent !== CALENDAR_NOTE_ID && !(n.parent && this.#calendarOwn.has(n.parent))).sort((a, b) => a.order - b.order || b.updatedAt - a.updatedAt));
   #pages = $derived(this.#visible.filter((n) => n.id !== CALENDAR_NOTE_ID));
   #databases = $derived(new Set(this.#visible.filter((n) => n.body.includes('```database\n')).map((n) => n.id)));
   /** a database page's children are its rows, shown in it and not under it in the list of pages */
@@ -237,6 +239,20 @@ class NotesStore {
       if (nb) return nb;
     }
     return this.listOrder.shown().find(page) ?? this.listOrder.all().find(page);
+  }
+
+  /** the Daily calendar's own database of events, kept under the calendar and out of the list of pages */
+  get schedule(): Note | undefined { return this.all.find((n) => n.parent === CALENDAR_NOTE_ID && !n.deleted); }
+  makeSchedule(): Note {
+    this.ensureCalendar();
+    return this.addImported(scheduleBody(), Date.now(), CALENDAR_NOTE_ID);
+  }
+  private adoptSchedule() {
+    const old = !this.schedule && this.all.find((n) => !n.deleted && madeByCalendar(n));
+    if (!old) return;
+    this.ensureCalendar();
+    Object.assign(old, { parent: CALENDAR_NOTE_ID, updatedAt: Date.now() });
+    void storage.write(old.id, serialize(old));
   }
 
   get daily(): readonly Note[] { return this.#daily; }
@@ -346,6 +362,7 @@ class NotesStore {
     const texts = await storage.list();
     this.all = texts.map(parse).filter((n): n is Note => !!n);
     for (const n of this.all) this.titles.set(n.id, titleOf(n));
+    this.adoptSchedule();
     const last = lastSeen();
     this.resumed = !!last && (last === CALENDAR ? appearance.s.dailyNotes : this.exists(last));
     this.currentId = this.resumed ? last : this.firstPage()?.id ?? null;

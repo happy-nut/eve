@@ -101,8 +101,8 @@ export default async (t) => {
   await t.shot('calendar-events');
   await t.ok('calendar-event', () => t.page.evaluate(() => {
     const rows = [...document.querySelectorAll('aside [data-row]')].map((r) => r.textContent.trim());
-    return rows.some((r) => r.includes('Schedule')) && !rows.some((r) => r.includes('Trip') || r.includes('Dentist'));
-  }), 'the events are not pages in the sidebar: only their Schedule database is');
+    return rows.length > 0 && !rows.some((r) => r.includes('Schedule') || r.includes('Trip') || r.includes('Dentist'));
+  }), 'the Schedule and its events are the calendar\'s own: neither is a page in the sidebar');
   await t.click('.calendar .ev:has-text("Trip")');
   await t.page.waitForSelector('.card-page .tiptap');
   await t.ok('calendar-event', () => t.page.evaluate(() => document.querySelector('.card-page .tiptap h1')?.textContent === 'Trip' && !!document.querySelector('.calendar')),

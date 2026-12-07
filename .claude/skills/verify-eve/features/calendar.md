@@ -15,8 +15,9 @@ puts in a date from a small calendar, and a date chip can be made a reminder.
   its last row, the last month's end in its first): only a step past the shown days, ⌘← ⌘→, ‹ › or Today turn the page.
 - `calendar-event`: the calendar draws every database row that has a date as a bar over its days, coloured by its Status. A
   day's `+` (on hover), a drag across days, or a day's right-click `New event…` opens the New event sheet on those days; a
-  name and Enter add a row to that database (with none, a new `Schedule` database). The events are not pages in the
-  sidebar (a database's rows stay in it; only the `Schedule` page is listed). A click on a bar opens the event in a card
+  name and Enter add a row to that database (with none, a new `Schedule` database). That `Schedule` is the
+  calendar's own: kept under it, neither it nor its events are pages in the sidebar (or cards in the phone's widget),
+  and a `Schedule` page an older version made at the top moves into the calendar when the notes load. A click on a bar opens the event in a card
   over the calendar (`.card-page`), Esc puts it away; a click on a day still opens that day's note.
 - `calendar-event-sheet`: the bar's `+ Event` (on a phone too) opens the New event sheet (`.event-sheet`) on the cursor's
   day: a name, a month where a tap on the first day and one on the last pick every day between (`.how` under it says `Tap the first day, then the last`, then `Now tap the last day`; the month can be turned between the two), a drag across days picks them, and a ⌘/⇧-click puts one day in or takes it out (another event), `All day` off for a start and
@@ -69,7 +70,7 @@ The list then reads `🗓️  Daily notes`, Plan, Groceries, Reading list. Read 
   month's name and the grid's 42 `data-day`s are as before; on until the cursor leaves those days → the next month's name.
 - `calendar-event` **Events.** No database yet: hover the 10th, `.day-add` → `Name`, `Dentist`, Enter → a `.ev` Dentist over
   the 10th, its file `Due: <10th>`, a `Schedule` page with a database; the 11th's day dragged to the 12th → `Name`, `Trip`,
-  Enter → Trip over both, `Due: <11th>/<12th>`, no day's note opened; the sidebar lists `Schedule` but neither event; a
+  Enter → Trip over both, `Due: <11th>/<12th>`, no day's note opened; the sidebar lists neither `Schedule` nor an event; a
   click on Trip → a `.card-page` titled Trip over the calendar; `Pack the tent` typed there is in Trip's file after Esc.
 - `calendar-day` **A day.** `await t.key('Enter');` → `.card-page` with the day's title; `await t.type('Walked the dog'); await t.key('Escape');`
   The card closes, today's cell reads `Walked the dog`, and `localStorage` has `eve.notes.daily-2026-11-17`.

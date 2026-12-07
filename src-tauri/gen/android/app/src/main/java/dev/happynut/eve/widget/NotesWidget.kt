@@ -196,20 +196,27 @@ class NotesWidget : AppWidgetProvider() {
   override fun onDeleted(context: Context, ids: IntArray) { for (id in ids) pin(context, id, null) }
 }
 
-data class Note(val id: String, val icon: String, val body: String, val updated: Long)
+data class Note(val id: String, val icon: String, val body: String, val updated: Long, val parent: String = "")
 
-/** The notes folder, newest first. Same files the app writes: `---` frontmatter, then markdown. */
-/** Daily notes (daily-2026-09-28) are left out unless the settings put them in the widget. */
-fun readNotes(dir: File, daily: Boolean = false): List<Note> =
-  (dir.listFiles { f -> f.extension == "md" } ?: emptyArray())
+/**
+ * The notes folder, newest first. Same files the app writes: `---` frontmatter, then markdown.
+ * Daily notes (daily-2026-09-28) are left out unless the settings put them in the widget; the calendar's Schedule
+ * (a note under daily-calendar) and its events are the calendar's, never cards of their own.
+ */
+fun readNotes(dir: File, daily: Boolean = false): List<Note> {
+  val all = (dir.listFiles { f -> f.extension == "md" } ?: emptyArray())
     .mapNotNull { runCatching { parseNote(it.readText()) }.getOrNull() }
     .filter { !it.second }
     .map { it.first }
+  val calendars = all.filter { it.parent == "daily-calendar" }.map { it.id }.toSet()
+  return all
     .filter { it.id != "daily-template" && it.id != "daily-calendar" } // the calendar's own notes (lib/daily.ts)
+    .filter { it.parent != "daily-calendar" && it.parent !in calendars }
     // a day opened but not written in yet holds only the template and is dated 0 (notes.svelte.ts UNWRITTEN):
     // listed, it sank to the bottom as "Jan 1, 1970"
     .filter { !Regex("^daily-\\d{4}-\\d{2}-\\d{2}$").matches(it.id) || (daily && it.updated > 0) }
     .sortedByDescending { it.updated }
+}
 
 /** The note and whether it is a tombstone. */
 fun parseNote(text: String): Pair<Note, Boolean>? {
@@ -217,7 +224,7 @@ fun parseNote(text: String): Pair<Note, Boolean>? {
   val id = meta["id"] ?: return null
   val end = text.indexOf("\n---", 4)
   val body = text.substring(end + 4).removePrefix("\n")
-  return Note(id, meta["icon"].orEmpty(), body, meta["updated"]?.toLongOrNull() ?: 0) to (meta["deleted"] == "true")
+  return Note(id, meta["icon"].orEmpty(), body, meta["updated"]?.toLongOrNull() ?: 0, meta["parent"].orEmpty()) to (meta["deleted"] == "true")
 }
 
 fun frontmatter(text: String): Map<String, String>? {
