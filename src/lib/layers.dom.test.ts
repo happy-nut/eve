@@ -120,7 +120,7 @@ test.each(IDS)('%s: Esc closes it if it says so', async (id) => {
 });
 
 test('putAway empties the stack, whatever is open, the keyboard back in the note', async () => {
-  const boxes = IDS.map(open);
+  const boxes = [...IDS].sort((x, y) => +(y === 'card') - +(x === 'card')).map(open); // a card opened puts away the find under it
   expect(ui.layers.count).toBe(IDS.length);
   ui.layers.closeAll('putAway');
   for (const b of boxes) b.remove();
@@ -128,6 +128,15 @@ test('putAway empties the stack, whatever is open, the keyboard back in the note
   expect(ui.layers.count).toBe(0);
   for (const id of IDS) expect(SHOWN[id]()).toBe(false);
   expect(document.activeElement).toBe(note);
+});
+
+test("find is the front page's: a card opened puts away the note's, and the card's goes with the card", () => {
+  ui.openFind();
+  OPENERS.card();
+  expect([ui.find, ui.layers.count]).toEqual([false, 1]);
+  ui.openFind();
+  ui.closeCard();
+  expect([ui.find, ui.layers.count]).toEqual([false, 0]);
 });
 
 test('phone-hardware-back: the order they opened in is the order back takes them: a sheet over a card, a dialog over Settings', () => {

@@ -17,6 +17,7 @@
   import EmojiRow from './EmojiRow.svelte';
   import Outline from './Outline.svelte';
   import TableTools from './TableTools.svelte';
+  import Find from './Find.svelte';
   import { composing, handledBy } from './lib/keys';
 
   let { req }: { req: CardReq & CardMore } = $props();
@@ -133,6 +134,7 @@
     <div class="card-body editor" bind:this={el}></div>
   </div>
   <Outline {scrollEl} {editor} />
+  {#if ui.find && ui.card === req}<Find {editor} />{/if}
 </div>
 <!-- outside the card: it is transformed, which would clip a fixed bar hanging over the table's top -->
 <TableTools {editor} overSheet />
@@ -168,6 +170,8 @@
   :global(html.mobile) .ctools svg { width: 21px; height: 21px; }
   :global(html.mobile) .card-page.with-del .card-scroll { padding-top: 40px; }
   .card-body { flex: 1; }
+  .card-page :global(.find) { top: 46px; }
+  :global(html.mobile) .card-page :global(.find) { top: 52px; }
   .card-page .card-body :global(.tiptap) { padding: 0 0 120px; max-width: none; min-height: 100%; }
   .card-page .card-body :global(.tiptap > h1:first-child:has(> br:only-child))::before {
     content: 'Untitled'; color: var(--fg-dim); float: left; height: 0; pointer-events: none;

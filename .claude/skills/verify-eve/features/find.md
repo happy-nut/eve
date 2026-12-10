@@ -9,6 +9,8 @@ one, and makes the text larger or smaller with ⌘+ / ⌘- without going to Sett
   shows `1/2`.
 - `find-replace`: the bar's Replace button opens a second line; Replace all puts the words in everywhere; Esc closes
   the bar and the caret is back in the note.
+- `find-card`: ⌘F in a board's card or a calendar's event (the sheet over the page) finds in that card, as in any note;
+  the bar sits under the card's tools, and Esc closes the bar and leaves the card open.
 - `find-outline`: a note taller than the window has a rail of ticks beside it, one per heading; a tick hovered shows
   the section's title and first lines; a tick clicked scrolls to that section.
 - `find-size`: ⌘= one step larger (15 → 17px, about an eighth), ⌘- smaller, ⌘0 back to Settings' size; a `Text 17px` pill says so.
@@ -29,6 +31,9 @@ each over 14 lines of text, so the note is taller than the window; `c.md` as the
 - `find-replace` **Replace all.** `await t.click('.find button[aria-label="Replace"]'); await t.type('dog'); await t.click('.find button[aria-label="Replace all"]');`
   The line reads `The dog sat. A dog ran.` on screen and in the saved markdown; the count goes to `0/0`.
   `await t.key('Escape')`: `.find` is gone and `document.activeElement` is the `.tiptap`.
+- `find-card` **In a card.** A new note `Chores` with `The cat stays out of this.` and a `/kanban`; `.kb-col:nth-child(1) .kb-add`
+  clicked, `Feed the cat` ↩ `The cat eats at six.`, then `${t.mod}+f` and `cat`: `.card-page .find .count` reads `1/2`, two
+  `.card-page .find-hit`, none in `main`. Esc: the bar is gone and the caret is in the card.
 - `find-outline` **Outline.** `nav.outline .tick` counts 4 (Plan, Morning, Lunch, Evening).
   `await t.page.hover('nav.outline .tick >> nth=1'); await t.wait(800);` a balloon shows `Morning` and its first
   lines. `await t.click('nav.outline .tick >> nth=2')`: the page scrolls so `Lunch` is at the top.

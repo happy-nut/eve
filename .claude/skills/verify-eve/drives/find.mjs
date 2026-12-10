@@ -61,4 +61,27 @@ export default async (t) => {
   await t.shot('smaller');
   await t.key(`${t.mod}+0`);
   await t.ok('find-size', async () => (await size(t)) === '15px', "⌘0 puts it back to Settings' 15px");
+
+  await t.key(`${t.mod}+n`);
+  await t.type('Chores');
+  await t.key('Enter');
+  await t.type('The cat stays out of this.');
+  await t.key('Enter');
+  await t.type('/kanban');
+  await t.key('Enter');
+  await t.click('.kb-col:nth-child(1) .kb-add');
+  await t.page.waitForSelector('.card-page');
+  await t.type('Feed the cat');
+  await t.key('Enter');
+  await t.type('The cat eats at six.');
+  await t.key(`${t.mod}+f`);
+  await t.page.waitForSelector('.card-page .find');
+  await t.type('cat');
+  await t.ok('find-card', () => ev(t, () => document.querySelector('.card-page .find .count')?.textContent.trim() === '1/2'
+    && document.querySelectorAll('.card-page .find-hit').length === 2 && !document.querySelector('main .find-hit, main .find')),
+  "⌘F in a board's card finds in the card, as in any note: 1/2, the note behind it untouched");
+  await t.shot('find-card');
+  await t.key('Escape');
+  await t.ok('find-card', () => ev(t, () => !document.querySelector('.find') && !!document.activeElement?.closest('.card-page .tiptap')),
+    'Esc closes the bar, the card stays open with the caret in it');
 };

@@ -204,6 +204,7 @@ class Ui {
   private cardOffs: (() => void)[] = [];
   get card(): CardReq | null { return this.cards.at(-1) ?? null; }
   private pushCard(c: CardReq) {
+    this.closeFind();
     this.cards.push(c);
     this.cardOffs.push(this.layers.push({ id: 'card', close: () => this.closeCard(), closesOnEsc: true, ownSelector: '.card-page', restoresOnPhone: true }));
   }
@@ -214,6 +215,7 @@ class Ui {
     return new Promise((res) => this.pushCard({ title: '', body: '', markdown, onMarkdown, note, page, onChange: () => {}, resolve: res }));
   }
   closeCard() {
+    this.closeFind();
     const c = this.cards.pop();
     if (!c) return;
     c.resolve();
@@ -317,7 +319,7 @@ class Ui {
   get find() { return this.#find; }
   private findOff: (() => void) | undefined;
   openFind() {
-    this.findOff ??= this.layers.push({ id: 'find', close: () => this.closeFind(), closesOnEsc: true, ownSelector: '.find', restoresOnPhone: true, from: document.querySelector('main .tiptap') });
+    this.findOff ??= this.layers.push({ id: 'find', close: () => this.closeFind(), closesOnEsc: true, ownSelector: '.find', restoresOnPhone: true, from: [...document.querySelectorAll<HTMLElement>(this.card ? '.card-page .tiptap' : 'main .tiptap')].at(-1) ?? null });
     this.#find = true;
   }
   closeFind() {

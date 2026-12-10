@@ -55,7 +55,7 @@
   }
 
   function makeRoom(bar: HTMLElement) {
-    const scroll = isMobile ? bar.parentElement?.querySelector<HTMLElement>(':scope > .scroll') : null;
+    const scroll = isMobile ? bar.parentElement?.querySelector<HTMLElement>(':scope > .scroll, :scope > .card-scroll') : null;
     if (!scroll) return;
     const fit = () => { scroll.style.paddingTop = `${bar.offsetHeight + 8}px`; };
     const ro = new ResizeObserver(() => requestAnimationFrame(fit));

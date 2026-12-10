@@ -229,7 +229,7 @@
 {/if}
 <Outline {scrollEl} {editor} />
 <TableTools {editor} />
-{#if ui.find}<Find {editor} />{/if}
+{#if ui.find && !ui.card}<Find {editor} />{/if}
 
 <Suggest bind:this={suggest} />
 <DateMenu bind:this={dateMenu} />
