@@ -388,6 +388,7 @@ html.mobile .tiptap, html.mobile input, html.mobile textarea { caret-color: var(
   :root[data-code='light'] :is(.tiptap .code-block:not(.mermaid), .code-sample) { color-scheme: light; }
   :root[data-code='dark'] :is(.tiptap .code-block:not(.mermaid), .code-sample) { color-scheme: dark; }
   :root:is([data-code='light'], [data-code='dark']) :is(.tiptap .code-block:not(.mermaid), .code-sample) pre { background: var(--code-solid); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+  :root:is([data-code='light'], [data-code='dark']) .tiptap .code-block:not(.mermaid) pre ::selection { background: var(--sel); }
 }
 .editor .tiptap { --pane-edge-gap: 24px; --reach: max(100%, calc(100% + (var(--pane, 100%) - 100%) / 2 - var(--pane-edge-gap))); }
 html:not(.mobile) .editor .tiptap { --reach: max(100%, calc(100% + (var(--pane, 100%) - 100%) / 2 - 56px)); }

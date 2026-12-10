@@ -313,6 +313,32 @@ try {
     await page.close();
     console.log('ok   a diagram draws itself in once, light flows along its lines; a box pointed at lights its way');
   }
+  // text dragged over in code is lit when Code background is Light or Dark: the code's own ground sits under the
+  // selection, which is drawn beneath the text (selectionLayer.ts); the ground had covered it
+  {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+    await page.addInitScript(() => { localStorage.clear(); localStorage.setItem('eve.notes.a', `---\nid: a\nupdated: 1\ndeleted: false\norder: 0\n---\n# Code\n\n\`\`\`js\nconst alpha = 1;\nconst beta = 2;\n\`\`\`\n`); });
+    await page.goto(URL_);
+    await page.waitForSelector('.tiptap pre');
+    for (const shade of ['light', 'dark']) {
+      await page.evaluate((s) => { document.documentElement.dataset.code = s; window.getSelection()?.removeAllRanges(); }, shade);
+      const r = await page.locator('.tiptap pre').first().boundingBox();
+      const spot = { x: Math.round(r.x + 60), y: Math.round(r.y + 22) };
+      const colourAt = async () => { const png = PNG.sync.read(await page.screenshot({ clip: { ...spot, width: 1, height: 1 } })); return [...png.data.slice(0, 3)].join(); };
+      await page.mouse.click(r.x + r.width - 20, r.y + r.height - 14);
+      await page.waitForFunction(() => window.getSelection()?.isCollapsed);
+      const unlit = await colourAt();
+      await page.mouse.move(r.x + 20, r.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(r.x + 200, r.y + 46, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForFunction(() => window.getSelection()?.toString().includes('beta'));
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.notEqual(await colourAt(), unlit, `Code background ${shade}: the text dragged over is lit`);
+    }
+    await page.close();
+    console.log('ok   text dragged over in code is lit on a Light or Dark code background');
+  }
 } finally {
   await browser.close();
   await server?.close();
