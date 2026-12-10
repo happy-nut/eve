@@ -123,7 +123,7 @@ const SLEEPS = {
   'e2e/popups.mjs': 20,
   'e2e/present.mjs': 14,
   'e2e/selection.mjs': 8,
-  'e2e/summon.mjs': 6,
+  'e2e/summon.mjs': 4,
   'e2e/table.mjs': 17,
   'e2e/ui.mjs': 58,
 };

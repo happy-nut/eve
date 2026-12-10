@@ -158,7 +158,7 @@
   }
 
   /**
-   * Summoned back (⌘⇧E, Dock, ⌘Tab): the note that had the caret gets it back, where it was; with
+   * Summoned back (⌘⇧E, Dock, ⌘Tab): the note that had the caret gets it back, where it was, and the page is left where it was being read; with
    * nothing to go back to, the caret goes to the note. Anything already holding focus is left strictly
    * alone — this runs again on the window's own focus event, which can land a beat *after* the first
    * keystroke, and re-focusing an element mid-composition is what splits a syllable into jamo.
@@ -173,13 +173,16 @@
     // the view's own focus puts its selection back in the same step, not 20 ms later under a keystroke
     const view = (el as { editor?: { view: View } } | null)?.editor?.view;
     if (view && back) redrawCaretLine(view);
-    if (view) view.focus(); else el?.focus();
+    const scroller = el?.closest<HTMLElement>('.scroll');
+    const read = scroller?.scrollTop;
+    // WebKit scrolls a selection put back into a focused page into view: the page stays where it was being read
+    if (view) view.focus(); else el?.focus({ preventScroll: true });
+    if (scroller && read !== undefined) scroller.scrollTop = read;
   }
 
   function onSummon() {
     redrawPanes();
     restoreFocus();
-    hooks.caretIntoView?.();
   }
   function step(delta: number) {
     const next = stepFrom(tree.ordered(), notes.currentId, delta);

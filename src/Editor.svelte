@@ -75,13 +75,6 @@
     };
     hooks.section = (heading) => editor && goToSection(editor, heading);
     hooks.page = () => el.querySelector<HTMLElement>('.tiptap');
-    hooks.caretIntoView = () => {
-      if (!editor || !scrollEl) return;
-      const caret = editor.view.coordsAtPos(editor.state.selection.head);
-      const box = scrollEl.getBoundingClientRect();
-      if (caret.top >= box.top + 72 && caret.bottom <= box.bottom) return;
-      scrollEl.scrollBy({ top: caret.top - (box.top + box.height / 2) });
-    };
     // the empty line StarterKit keeps at the end of a note is only put there by the first transaction: before it, the
     // note's end is the end of its last block, and a caret sent there (opening a note) landed at the end of a closing
     // code block's last line, scrolling the code sideways to it. Put it there first, so the end is the empty line.
@@ -101,7 +94,6 @@
     } else if (ui.focusOwner !== 'sidebar' && !isMobile) editor.commands.focus(notes.cursor.has(note.id) ? undefined : 'end');
     return () => {
       hooks.attach = undefined;
-      hooks.caretIntoView = undefined;
       hooks.section = undefined;
       hooks.page = undefined;
       hooks.command = undefined;

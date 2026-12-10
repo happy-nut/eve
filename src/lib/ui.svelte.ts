@@ -447,7 +447,6 @@ export const hooks: {
   openPlus?: (anchor?: HTMLElement) => void;
   diagramBack?: () => void;
   attach?: (markdown: string) => void;
-  caretIntoView?: () => void;
   command?: (id: string) => void;
   cardCommand?: (id: string) => void;
   section?: (heading: string) => void;

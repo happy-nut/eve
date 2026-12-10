@@ -1,6 +1,6 @@
 // Coming back to Eve (⌘⇧E, ⌘Tab, the Dock): the caret is where it was, and so is the page. Summoned by the hotkey,
 // the page was scrolled to put the caret's line in the middle of the window every time, so the line being written
-// at the bottom jumped up under the eyes; now the page only moves when the caret is out of sight.
+// at the bottom jumped up under the eyes, and a page scrolled away from the caret to read was pulled back to it.
 // Leaving and coming back are the window's blur and focus (and the hotkey's eve-summon), as the app hears them.
 // Needs WebKit for Playwright: npx playwright-core install webkit. It starts its own dev server, or uses EVE_URL.
 // Run: npm run e2e:summon
@@ -59,17 +59,18 @@ try {
     console.log(`ok   back by ${how}: caret and page where they were`);
   }
 
-  // the caret scrolled out of sight while away (the list, a search): summoned, it is brought back into view
-  await writeAt(10, 60);
-  await page.evaluate(() => { document.querySelector('.scroll').scrollTop += 2000; });
-  await leave();
-  await page.waitForTimeout(150);
-  await back(true);
-  await page.waitForTimeout(300);
-  const seen = await caret();
-  const height = await page.evaluate(() => document.querySelector('.scroll').getBoundingClientRect().bottom);
-  assert.ok(seen.y > 72 && seen.y < height - 20, `summoned with the caret out of sight, it is brought into view (y ${seen.y})`);
-  console.log('ok   summoned with the caret out of sight, it is brought into view');
+  // scrolled to read elsewhere in the note, then off to another app: summoned, the page is where it was read, the caret left off screen
+  for (const [how, hotkey] of [['⌘Tab', false], ['the hotkey', true]]) {
+    await writeAt(10, 60);
+    const read = await page.evaluate(() => { const sc = document.querySelector('.scroll'); sc.scrollTop += 2000; return sc.scrollTop; });
+    await leave();
+    await back(hotkey);
+    await page.waitForFunction(() => document.activeElement?.closest('.tiptap'));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const now = await page.evaluate(() => document.querySelector('.scroll').scrollTop);
+    assert.equal(now, read, `back by ${how} with the caret out of sight: the page stays where it was being read (${read} → ${now})`);
+    console.log(`ok   back by ${how} with the caret out of sight: the page stays where it was being read`);
+  }
 } finally {
   await browser.close();
   await server?.close();
