@@ -251,6 +251,26 @@ for (const dark of [false, true]) {
     });
     results.push({ name: 'shift-above-selection', inside: off <= 2 ? 1000 : 0, outside: 0, ink: 100, pm: `off by ${Math.round(off)}px`, sel: {} });
   }
+  // a picture's caption is written outside the note's own selection: a drag across its words picks them, lit, and does
+  // not pick the picture up (the picture's block is draggable, the caption inside it)
+  {
+    await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 240; c.height = 60; c.getContext('2d').fillRect(0, 0, 240, 60);
+      window.__ed.commands.setContent(`Cap0 above\n\n![Caption words to drag over](${c.toDataURL()})\n\nCap9 below`);
+    });
+    const cap = await page.locator('#seltest .img-cap').boundingBox();
+    const clip = { x: cap.x, y: cap.y, width: cap.width, height: cap.height };
+    const before = PNG.sync.read(await page.screenshot({ clip }));
+    await page.mouse.move(cap.x + 4, cap.y + cap.height / 2); await page.mouse.down();
+    await page.mouse.move(cap.x + cap.width - 4, cap.y + cap.height / 2, { steps: 16 }); await page.mouse.up();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const after = PNG.sync.read(await page.screenshot({ clip }));
+    let lit = 0;
+    for (let i = 0; i < after.data.length; i += 4) if (Math.abs(after.data[i] - before.data[i]) + Math.abs(after.data[i + 1] - before.data[i + 1]) + Math.abs(after.data[i + 2] - before.data[i + 2]) > 24) lit++;
+    const got = await page.evaluate(() => ({ text: getSelection().toString(), kids: document.querySelector('#seltest .img-cap').childNodes.length }));
+    const ok = got.text.length > 10 && 'Caption words to drag over'.includes(got.text) && got.kids === 1;
+    results.push({ name: 'caption-drag', inside: ok && lit > 300 ? 1000 : 0, outside: 0, ink: 100, pm: `picked "${got.text}", ${got.kids} node(s) in the caption, ${lit} px lit`, sel: {} });
+  }
   await page.close();
 }
 await browser.close();

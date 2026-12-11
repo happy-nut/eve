@@ -214,10 +214,12 @@ export const LocalImage = Image.extend({
       // and the editor's own mousedown handling leaves the caret sitting in it otherwise
       const release = (e: MouseEvent) => { if (!owns(e.target)) cap.blur(); };
       cap.addEventListener('focus', () => { cap.classList.add('editing'); document.addEventListener('mousedown', release, true); });
-      cap.addEventListener('blur', () => { cap.classList.remove('editing'); cap.contentEditable = 'false'; document.removeEventListener('mousedown', release, true); });
+      cap.addEventListener('blur', () => { cap.classList.remove('editing'); cap.contentEditable = 'false'; figure.draggable = true; document.removeEventListener('mousedown', release, true); });
       // a drag across the note passes over the caption instead of starting a selection inside it; a
-      // press on the caption itself makes it writable before the caret lands
-      cap.addEventListener('mousedown', () => { cap.contentEditable = 'true'; cap.classList.add('editing'); });
+      // press on the caption itself makes it writable before the caret lands. ProseMirror makes the picture's block
+      // draggable, and WebKit takes a drag from anything inside it for the block's: the caption's words are picked
+      // instead while it is written in
+      cap.addEventListener('mousedown', () => { cap.contentEditable = 'true'; figure.draggable = false; cap.classList.add('editing'); });
       cap.addEventListener('keydown', (e) => {
         // ⌘A belongs to the caption while the caret is in it, not to the whole note
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {

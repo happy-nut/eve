@@ -609,7 +609,7 @@ html.mobile .tiptap .code-block.mermaid:not(.mermaid-error) .dblock:not(.full) .
 .tiptap .datechip { background: var(--accent-soft); border-radius: 4px; padding: 0 0.3em; white-space: nowrap; }
 .tiptap .datechip.ProseMirror-selectednode { background: var(--sel); }
 .tiptap ::selection, .tiptap::selection, .editor ::selection, .editor::selection { background: transparent; }
-.tiptap input::selection, .tiptap textarea::selection { background: var(--sel); }
+.tiptap input::selection, .tiptap textarea::selection, .tiptap .img-cap::selection { background: var(--sel); }
 :has(> .sel-layer) { isolation: isolate; }
 :has(> .sel-layer):has(.dblock.full) { isolation: auto; }
 .card-page:has(.dblock.full) { transform: none !important; translate: none !important; }
