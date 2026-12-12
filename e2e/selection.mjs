@@ -271,6 +271,58 @@ for (const dark of [false, true]) {
     const ok = got.text.length > 10 && 'Caption words to drag over'.includes(got.text) && got.kids === 1;
     results.push({ name: 'caption-drag', inside: ok && lit > 300 ? 1000 : 0, outside: 0, ink: 100, pm: `picked "${got.text}", ${got.kids} node(s) in the caption, ${lit} px lit`, sel: {} });
   }
+  // ⇧← in a caption, the note's caret left at an edge of inline code (where the note draws a caret of its own and
+  // hides the webview's): the caption shows its caret and its words lit, and the note's own caret is gone
+  {
+    await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 240; c.height = 60; c.getContext('2d').fillRect(0, 0, 240, 60);
+      window.__ed.commands.focus();
+      window.__ed.commands.setContent(`Cap0 \`code\` above\n\n![Caption words to select](${c.toDataURL()})\n\nCap9 below`);
+      window.__ed.commands.focus(); window.__ed.commands.setTextSelection(6);
+    });
+    const cap = await page.locator('#seltest .img-cap').boundingBox();
+    const clip = { x: cap.x, y: cap.y, width: cap.width, height: cap.height };
+    await page.mouse.click(cap.x + cap.width - 2, cap.y + cap.height / 2);
+    const before = PNG.sync.read(await page.screenshot({ clip }));
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const after = PNG.sync.read(await page.screenshot({ clip }));
+    let lit = 0;
+    for (let i = 0; i < after.data.length; i += 4) if (Math.abs(after.data[i] - before.data[i]) + Math.abs(after.data[i + 1] - before.data[i + 1]) + Math.abs(after.data[i + 2] - before.data[i + 2]) > 24) lit++;
+    const got = await page.evaluate(() => {
+      const mark = document.querySelector('#seltest .code-caret');
+      const drawn = mark && ['::before', '::after'].some((p) => { const s = getComputedStyle(mark, p); return s.display !== 'none' && s.content !== 'none'; });
+      return { text: String(getSelection()), caret: getComputedStyle(document.activeElement).caretColor, noteCaret: !!drawn };
+    });
+    const ok = got.text === 'select' && got.caret !== 'rgba(0, 0, 0, 0)' && !got.noteCaret;
+    results.push({ name: 'caption-shift-arrow', inside: ok && lit > 100 ? 1000 : 0, outside: 0, ink: 100, pm: `picked "${got.text}", caret ${got.caret}, the note's caret ${got.noteCaret ? 'still drawn' : 'gone'}, ${lit} px lit`, sel: {} });
+  }
+  // every field written in inside a note (a database's title, a cell, a caption, …), the note's caret left at an edge
+  // of inline code: the field, holding the keyboard, shows its caret and its selection
+  {
+    await page.evaluate(async () => {
+      const { SAMPLES } = await import('/src/lib/schemaSamples.ts');
+      window.__ed.commands.setContent('go `code` x\n\n' + Object.values(SAMPLES).join('\n\n'));
+    });
+    await page.locator('#seltest .db-title').first().waitFor();
+    const hidden = await page.evaluate(() => {
+      const root = document.querySelector('#seltest .tiptap');
+      const fields = [...root.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea, figcaption')].filter((e) => e.getClientRects().length);
+      const wrong = [];
+      for (const f of fields) {
+        window.__ed.commands.focus(); window.__ed.commands.setTextSelection(4);
+        if (f.tagName === 'FIGCAPTION') f.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        f.focus();
+        const name = `${f.tagName.toLowerCase()}.${f.classList[0] ?? ''}`;
+        if (document.activeElement !== f) { wrong.push(`${name} took no focus`); continue; }
+        if (getComputedStyle(f).caretColor === 'rgba(0, 0, 0, 0)') wrong.push(`${name}: no caret`);
+        const lit = getComputedStyle(f, '::selection').backgroundColor;
+        if (lit === 'rgba(0, 0, 0, 0)' || lit === 'transparent') wrong.push(`${name}: selection not lit`);
+      }
+      return { fields: fields.length, wrong };
+    });
+    results.push({ name: 'fields-caret-and-selection', inside: hidden.fields && !hidden.wrong.length ? 1000 : 0, outside: 0, ink: 100, pm: `${hidden.fields} fields; ${hidden.wrong.join(', ') || 'all show both'}`, sel: {} });
+  }
   await page.close();
 }
 await browser.close();
