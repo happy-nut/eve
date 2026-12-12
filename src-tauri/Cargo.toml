@@ -1,6 +1,6 @@
 [package]
 name = "eve"
-version = "0.7.158"
+version = "0.7.159"
 description = "Fast, keyboard-first markdown notes"
 authors = ["happynut"]
 license = "MIT"
