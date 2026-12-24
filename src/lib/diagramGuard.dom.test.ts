@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { freeOf, fromCode, toCode, type Flowchart, type FlowNode, type Free, type Pt } from './diagram';
 import { laneSvg } from './lanes';
 import { freed, freeLayout, freeSvg, settled } from './free';
-import { after } from './hand';
+import { after, CORNERS, type Gesture } from './hand';
 import { DRAWING, drawIn, stepper } from './diagramMotion';
 import { chartHtml } from './charts';
 
@@ -224,17 +224,25 @@ describe('a chart drawn by hand is drawn whole', () => {
     }
     expect(fails.slice(0, 15)).toEqual([]);
   });
-  it('a box moved again and again, frame by frame: drawn at each as the note draws it once it is let go, and no other box moved', () => {
+  it('a box moved or resized, a stroke drawn or rubbed out, frame by frame: drawn at each as the note draws it once it is let go, and no other box moved', () => {
     const fails: string[] = [], drawn = (d: Flowchart) => freeSvg(freeLayout(d)).replaceAll(/\bsl\d+(?=["-])/g, 'sl');
     for (let seed = 1; seed <= 60 && !fails.length; seed++) {
-      const r = rng(seed);
+      const r = rng(seed), n = (v: number) => Math.floor(r() * v);
       let d = r() < 0.5 ? freeChart(r) : plainChart(r);
-      for (let drag = 0; drag < 4; drag++) {
-        const id = d.nodes[Math.floor(r() * d.nodes.length)].id, was = freeLayout(freed(d)).boxes, to: Pt = [Math.floor(r() * 500) - 250, Math.floor(r() * 400) - 200];
+      for (let hand = 0; hand < 6; hand++) {
+        const id = d.nodes[n(d.nodes.length)].id, was = freeLayout(freed(d)).boxes, to: Pt = [n(500) - 250, n(400) - 200], ink = freeOf(d)?.ink.length ?? 0;
+        const by = (k: number): Pt => [to[0] * k, to[1] * k], corner = CORNERS[n(4)], from: Pt = [n(400), n(300)];
+        const at: ((k: number) => Gesture)[] = [
+          (k) => ({ on: 'move', boxes: [id], ink: ink ? [ink - 1] : [], by: by(k) }),
+          (k) => ({ on: 'size', id, corner, by: by(k), keep: seed % 2 > 0 }),
+          (k) => ({ on: 'pen', pts: [from, [from[0] + 9.4, from[1] - 3.2], [from[0] + by(k)[0], from[1] + by(k)[1]]], straight: false }),
+          (k) => ({ on: 'erase', ink: k < 1 || !ink ? [] : [0] }),
+        ];
+        const gesture = at[n(at.length)];
         for (const k of [0.4, 0.8, 1]) {
-          const now = after(d, { on: 'move', boxes: [id], by: [to[0] * k, to[1] * k] }), read = fromCode(toCode({ ...now, at: settled(now) })) as Flowchart;
-          if (freeOf(now) && drawn(now) !== drawn(read)) fails.push(`seed ${seed}, drag ${drag} at ${k}: drawn otherwise once written`);
-          for (const [other, b] of freeLayout(freed(now)).boxes) if (other !== id && JSON.stringify(b) !== JSON.stringify(was.get(other))) fails.push(`seed ${seed}: ${other} moved with ${id}`);
+          const now = after(d, gesture(k)), read = fromCode(toCode({ ...now, at: settled(now) })) as Flowchart, told = `seed ${seed}, ${gesture(k).on} ${hand} at ${k}`;
+          if (freeOf(now) && drawn(now) !== drawn(read)) fails.push(`${told}: drawn otherwise once written`);
+          for (const [other, b] of freeLayout(freed(now)).boxes) if (other !== id && JSON.stringify(b) !== JSON.stringify(was.get(other))) fails.push(`${told}: ${other} moved`);
           if (k === 1) d = now;
         }
       }

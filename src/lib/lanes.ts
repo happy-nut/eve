@@ -97,15 +97,17 @@ function rounded(pts: Pt[], r = 10): string {
   return d;
 }
 
-const SHARP = Math.cos(Math.PI / 3); // a turn wider than this in a stroke is a corner, and stays one
-/** a stroke through its points, its gentle turns rounded */
+const ROUNDED_OFF = 0.8; // how far a turn drawn round passes from its point
+/** a stroke through its points, its turns rounded */
 export function inkPath(pts: Pt[]): string {
   let d = `M${pts[0][0]},${pts[0][1]}`;
   if (pts.length === 1) return `${d} l0,0`;
   for (let i = 1; i < pts.length - 1; i++) {
     const [[px, py], [x, y], [nx, ny]] = [pts[i - 1], pts[i], pts[i + 1]];
-    const a = Math.hypot(x - px, y - py), b = Math.hypot(nx - x, ny - y), r = Math.min(a, b) / 2;
-    if (!r || ((x - px) * (nx - x) + (y - py) * (ny - y)) / (a * b) < SHARP) { d += ` L${x},${y}`; continue; }
+    const a = Math.hypot(x - px, y - py), b = Math.hypot(nx - x, ny - y);
+    const turn = Math.sqrt(Math.max(0, 1 - ((x - px) * (nx - x) + (y - py) * (ny - y)) / (a * b || 1)) / 2); // the sine of half of it
+    const r = Math.min(a / 2, b / 2, turn ? (2 * ROUNDED_OFF) / turn : Infinity);
+    if (!r) continue;
     const at = (qx: number, qy: number, len: number) => `${+(x + ((qx - x) * r) / len).toFixed(1)},${+(y + ((qy - y) * r) / len).toFixed(1)}`;
     d += ` L${at(px, py, a)} Q${x},${y} ${at(nx, ny, b)}`;
   }

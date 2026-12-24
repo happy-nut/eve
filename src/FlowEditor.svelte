@@ -1,19 +1,19 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { across, freshId, type Flowchart, type FlowEdge, type FlowNode, type Line, type Pt, type Shape } from './lib/diagram';
+  import { across, freeOf, freshId, type Flowchart, type FlowEdge, type FlowNode, type Line, type Pt, type Shape } from './lib/diagram';
   import { ui, under } from './lib/ui.svelte';
   import { letGo } from './lib/focusWatch';
-  import { claimKeys } from './lib/keys';
+  import { claimKeys, composing } from './lib/keys';
   import NameField from './NameField.svelte';
   import { isMobile } from './lib/platform';
   import { floatAt } from './lib/popup';
   import { mermaidBoxOf, sized } from './lib/lanes';
   import { followPointer } from './lib/followPointer';
-  import { around, clearOf, freed, reachOf, standing, type Layout } from './lib/free';
-  import { after, CORNERS, levelled, snapped, type Corner, type Gesture, type Held } from './lib/hand';
+  import { around, clearOf, freed, freeLayout, reachOf, standing, type Layout } from './lib/free';
+  import { after, CORNERS, levelled, snapped, touched, type Corner, type Gesture, type Held, type Tool } from './lib/hand';
   import type { Rect } from './lib/routes';
 
-  let { flow, layout, loose, hand = $bindable(), onheld, host, version, pickOnOpen = null }: {
+  let { flow, layout, loose, hand = $bindable(), tool = $bindable(), paper = $bindable(), onheld, host, version, pickOnOpen = null }: {
     flow: Flowchart; host: HTMLElement; version: string;
     /** where everything is, in a chart drawn by hand */
     layout: Layout | null;
@@ -21,6 +21,10 @@
     loose: boolean;
     /** the gesture going on */
     hand: Held | null;
+    /** what a press on the drawing does while Draw is on */
+    tool: Tool | null;
+    /** the part of the drawing shown while Draw is on: it stays where it is from one stroke to the next */
+    paper: Rect | null;
     /** the change just made is one a key held down goes on with */
     onheld: (key: object) => void;
     pickOnOpen?: string | null;
@@ -36,7 +40,16 @@
     return () => el.removeEventListener('input', fit);
   };
   let boxes = $state.raw<Box[]>([]);
-  let sel = $state<{ node: string } | { nodes: string[] } | { edge: number; x: number; y: number } | { lane: string } | null>(untrack(() => (pickOnOpen ? { node: pickOnOpen } : null)));
+  /** the rectangle each of the pen's strokes covers, in their order */
+  let strokes = $state.raw<Rect[]>([]);
+  let sel = $state<{ node: string } | { nodes: string[]; ink: number[] } | { edge: number; x: number; y: number } | { lane: string } | null>(untrack(() => (pickOnOpen ? { node: pickOnOpen } : null)));
+  interface Picked { nodes: string[]; ink: number[] }
+  const picked = $derived<Picked>(sel && 'nodes' in sel ? sel : { nodes: sel && 'node' in sel ? [sel.node] : [], ink: [] });
+  const anyPicked = $derived(!!picked.nodes.length || !!picked.ink.length);
+  function pick({ nodes, ink }: Picked) { sel = nodes.length === 1 && !ink.length ? { node: nodes[0] } : nodes.length || ink.length ? { nodes, ink } : null; }
+  /** on a phone, where there is no ⇧: a tap adds to what is picked */
+  let gathering = $state(false);
+  $effect.pre(() => { if (!anyPicked) gathering = false; });
   let laneHeads = $state<Box[]>([]);
   let laneAreas = $state<Box[]>([]);
   let moving = $state<{ id: string; x: number; y: number; lane: string | null; onto: string | null } | null>(null);
@@ -107,6 +120,7 @@
   function measure() {
     if (!layer) return;
     if (layout) return measureLayout(layout);
+    strokes = [];
     const o = layer.getBoundingClientRect();
     laneHeads = [...host.querySelectorAll<SVGGElement>('g.lane-head')].flatMap((g) => {
       const id = g.dataset.lane, r = g.getBoundingClientRect();
@@ -128,7 +142,9 @@
   function measureLayout(l: Layout) {
     const s = sheetNow();
     if (!s) return;
-    boxes = [...l.boxes].map(([id, r]) => ({ id, ...inLayer(s, [r.x, r.y]), w: r.w * s.scale, h: r.h * s.scale }));
+    const placed = (r: Rect) => ({ ...inLayer(s, [r.x, r.y]), w: r.w * s.scale, h: r.h * s.scale });
+    boxes = [...l.boxes].map(([id, r]) => ({ id, ...placed(r) }));
+    strokes = l.scene.ink.map((k) => placed(reachOf(k.pts)));
     if (hand) return;
     laneHeads = laneAreas = [];
     linePts = l.scene.lines.flatMap(({ e, pts }) => pts.slice(1).flatMap(([x1, y1], i) => {
@@ -136,6 +152,7 @@
       return Array.from({ length: n }, (_, k) => ({ ...inLayer(s, [x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]), from: e.from, to: e.to }));
     }));
     addHitPaths([...host.querySelectorAll<SVGPathElement>('path.flowchart-link')]);
+    addHitPaths([...host.querySelectorAll<SVGPathElement>('path.sl-ink')]);
     if (pendingReveal && boxOf(pendingReveal)) scrollIntoCard(pendingReveal);
   }
   function sampleLines(lines: SVGPathElement[], o: DOMRect) {
@@ -159,7 +176,7 @@
       twin.removeAttribute('marker-start');
       twin.setAttribute('class', 'hit');
       twin.setAttribute('style', '');
-      twin.dataset.index = String(i);
+      if (!twin.dataset.ink) twin.dataset.index = String(i);
       p.after(twin);
     });
   }
@@ -253,7 +270,11 @@
     editing = null;
     startEdit(id);
   }
-  const dropNodes = (ids: string[]) => ids.forEach(dropNode);
+  function dropPicked({ nodes, ink }: Picked) {
+    if (ink.length) keep({ on: 'erase', ink });
+    nodes.forEach(dropNode);
+    sel = null;
+  }
   const dropEdge = (i: number) => { flow.edges.splice(i, 1); sel = null; };
   function reverse(i: number) { const e = flow.edges[i]; [e.from, e.to] = [e.to, e.from]; }
 
@@ -280,6 +301,7 @@
     if (naming) { cancelEdit(); return true; }
     if (laneEditing) { cancelLane(); return true; }
     if (linking || moveEnd !== null || sel) { linking = null; moveEnd = null; sel = null; return true; }
+    if (tool) { tool = null; return true; }
     return false;
   }
   function typed() {
@@ -442,6 +464,7 @@
     else if (moveEnd !== null) finishMoveEnd(moveEnd, g);
     else if (linking) finishLinking(linking, g);
     else if (g) clickBox(e, g);
+    else if (inkAt(t) !== null) clickInk(e, inkAt(t)!);
     else if (!clickLine(e, t)) sel = null;
   }
   function clickLaneHead(head: SVGGElement) {
@@ -460,14 +483,20 @@
     linking = null;
     if (id && id !== from) { join(from, id); sel = null; }
   }
+  const inkAt = (t: Element) => { const i = t.closest('path[data-ink]')?.getAttribute('data-ink'); return i ? +i : null; };
+  const adds = (e: MouseEvent) => (e.shiftKey || gathering) && anyPicked;
+  const toggled = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
+  function clickInk(e: MouseEvent, i: number) {
+    if (editing) commitEdit();
+    pick(adds(e) ? { nodes: picked.nodes, ink: toggled(picked.ink, i) } : { nodes: [], ink: [i] });
+    letGo();
+  }
   function clickBox(e: MouseEvent, g: Element) {
     const id = mermaidBoxOf(g);
     if (!id) return;
     if (editing && editing !== id) commitEdit();
-    if (e.shiftKey && sel && ('node' in sel || 'nodes' in sel)) {
-      const was = 'node' in sel ? [sel.node] : sel.nodes;
-      const now = was.includes(id) ? was.filter((x) => x !== id) : [...was, id];
-      sel = now.length > 1 ? { nodes: now } : now.length ? { node: now[0] } : null;
+    if (adds(e)) {
+      pick({ nodes: toggled(picked.nodes, id), ink: picked.ink });
       if (!editing) letGo();
       return;
     }
@@ -510,11 +539,15 @@
   function onBoxDown(e: PointerEvent) {
     if (e.button !== 0 || linking || drag || moving) return;
     const g = (e.target as Element).closest('g.node');
-    const id = g ? mermaidBoxOf(g) : null;
-    if (!id || (editing === id && !loose)) return;
+    const id = g ? mermaidBoxOf(g) : null, ink = inkAt(e.target as Element);
     const finger = e.pointerType !== 'mouse';
+    if (loose) {
+      const on: Picked | null = id ? { nodes: [id], ink: [] } : ink !== null ? { nodes: [], ink: [ink] } : null;
+      if (on && (!finger || isPicked(on))) moveFrom(e, on);
+      return;
+    }
+    if (!id || editing === id) return;
     if (finger && !(sel && 'node' in sel && sel.node === id)) return;
-    if (loose) return moveFrom(e, id);
     if (!flow.lanes?.length) return;
     const o = layer.getBoundingClientRect();
     const x0 = e.clientX, y0 = e.clientY;
@@ -545,20 +578,28 @@
   /** changes the chart to what `g` makes of it, at once and as one change */
   function keep(g: Gesture) { Object.assign(flow, after($state.snapshot(flow), g)); }
   let dropHand = () => {}, held = false;
-  /** a press followed: once the pointer has gone FAR it is the gesture `gestureAt` makes of where the pointer is and how
-   *  far it went, drawn as it goes and `kept` when it is let go; Esc, or the pointer taken away, leaves the chart as it was */
-  function take(e: PointerEvent, { begun, gestureAt, kept }: { begun: () => void; gestureAt: (at: Pt, by: Pt, e: PointerEvent, s: Sheet) => Gesture; kept: (g: Gesture) => void }) {
+  interface Take {
+    begun?: () => void;
+    gestureAt: (at: Pt, by: Pt, e: PointerEvent, s: Sheet) => Gesture;
+    kept?: (g: Gesture) => void;
+    /** begun by the press itself, not once the pointer has gone FAR, the drawing kept still under it */
+    atOnce?: boolean;
+  }
+  /** a press followed: it is the gesture `gestureAt` makes of where the pointer is and how far it went, drawn as it goes
+   *  and `kept` when it is let go; Esc, or the pointer taken away, leaves the chart as it was */
+  function take(e: PointerEvent, { begun = () => {}, gestureAt, kept = keep, atOnce = false }: Take) {
     const s0 = sheetNow();
     if (!s0 || held) return;
     const from = onSheet(s0, e);
     let last = e, over = false;
+    const start = () => { if (naming) commitEdit(); hover = null; begun(); };
     const draw = () => {
       const s = sheetNow();
       if (!s) return;
       const at = onSheet(s, last);
       hand = { gesture: gestureAt(at, [at[0] - from[0], at[1] - from[1]], last, s), frame: s0.frame };
     };
-    const scroll = scrollAtEdges(() => { if (hand) draw(); });
+    const scroll = scrollAtEdges(() => { if (hand && !atOnce) draw(); }, !atOnce);
     held = true;
     dropHand = () => { over = true; hand = null; scroll.stop(); };
     const up = () => {
@@ -569,11 +610,12 @@
       return g;
     };
     const swallow = () => { swallowClick = true; setTimeout(() => (swallowClick = false)); };
+    if (atOnce) { start(); draw(); }
     followPointer({
       only: e.pointerId, holdPageScroll: e.pointerType !== 'mouse',
       move: (ev) => {
         if (over || (!hand && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < FAR)) return;
-        if (!hand) { if (naming) commitEdit(); hover = null; begun(); }
+        if (!hand) start();
         last = ev;
         scroll.to(ev);
         draw();
@@ -582,21 +624,21 @@
       cancel: up,
     });
   }
-  function moveFrom(e: PointerEvent, id: string) {
-    const ids = sel && 'nodes' in sel && sel.nodes.includes(id) ? sel.nodes : [id];
+  const isPicked = (on: Picked) => on.nodes.every((id) => picked.nodes.includes(id)) && on.ink.every((i) => picked.ink.includes(i));
+  function moveFrom(e: PointerEvent, on: Picked) {
+    const all = $state.snapshot(isPicked(on) ? picked : on);
     let mine: Rect, others: Rect[];
     take(e, {
       begun: () => {
         const at = standing(freed($state.snapshot(flow)));
-        mine = around(ids.flatMap((x) => at.get(x) ?? []));
-        others = [...at].filter(([x]) => !ids.includes(x)).map(([, r]) => r);
-        sel = ids.length > 1 ? { nodes: ids } : { node: id };
+        mine = around(all.nodes.flatMap((x) => at.get(x) ?? []));
+        others = all.nodes.length ? [...at].filter(([x]) => !all.nodes.includes(x)).map(([, r]) => r) : [];
+        pick(all);
       },
       gestureAt: (_, by, ev, s) => {
         const way = ev.shiftKey ? levelled(by) : by, to = ev.metaKey || ev.ctrlKey ? way : snapped(mine, others, way, NEAR / s.scale);
-        return { on: 'move', boxes: ids, by: ev.shiftKey ? [way[0] && to[0], way[1] && to[1]] : to };
+        return { on: 'move', boxes: all.nodes, ink: all.ink, by: ev.shiftKey ? [way[0] && to[0], way[1] && to[1]] : to };
       },
-      kept: keep,
     });
   }
   const corner = (el: HTMLElement) => {
@@ -604,9 +646,7 @@
       const id = selId;
       if (e.button !== 0 || !id) return;
       take(e, {
-        begun: () => {},
         gestureAt: (_, by, ev) => ({ on: 'size', id, corner: el.dataset.corner as Corner, by, keep: ev.shiftKey }),
-        kept: keep,
       });
     };
     const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -616,12 +656,12 @@
   };
   const WAYS: Record<string, Pt> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   let pushing = {};
-  function push(e: KeyboardEvent, ids: string[]) {
+  function push(e: KeyboardEvent) {
     if (!e.repeat) pushing = {};
     const by = WAYS[e.key].map((v) => v * PUSH) as Pt;
     onheld(pushing);
-    if (!e.shiftKey) keep({ on: 'move', boxes: ids, by });
-    else if (ids.length === 1) keep({ on: 'size', id: ids[0], corner: 'se', by, keep: false });
+    if (!e.shiftKey) keep({ on: 'move', boxes: picked.nodes, ink: picked.ink, by });
+    else if (selId) keep({ on: 'size', id: selId, corner: 'se', by, keep: false });
   }
   const sweep = $derived(hand?.gesture.on === 'across' ? swept(hand.gesture) : null);
   function onSpaceDown(e: PointerEvent) {
@@ -634,12 +674,73 @@
       kept: (g) => {
         const r = g.on === 'across' && swept(g);
         if (!r) return;
-        const ids = boxes.filter((x) => x.x < r.x + r.w && x.x + x.w > r.x && x.y < r.y + r.h && x.y + x.h > r.y).map((x) => x.id);
-        sel = ids.length > 1 ? { nodes: ids } : ids.length ? { node: ids[0] } : null;
+        const inside = (x: Rect) => x.x < r.x + r.w && x.x + x.w > r.x && x.y < r.y + r.h && x.y + x.h > r.y;
+        pick({ nodes: boxes.filter(inside).map((x) => x.id), ink: strokes.flatMap((x, i) => (inside(x) ? [i] : [])) });
         if (sel) letGo();
       },
     });
   }
+  export function pickAll() {
+    if (naming) commitEdit();
+    tool = null;
+    pick({ nodes: flow.nodes.map((n) => n.id), ink: (freeOf(flow)?.ink ?? []).map((_, i) => i) });
+    letGo();
+  }
+
+  /** a fast pointer's every place since the last frame, not only where it is now */
+  const wholeWay = (e: PointerEvent) => { const all = e.getCoalescedEvents?.() ?? []; return all.length ? all : [e]; };
+  function draw(e: PointerEvent) {
+    let pts: Pt[] = [];
+    take(e, {
+      atOnce: true,
+      gestureAt: (_, __, ev, s) => { pts = [...pts, ...wholeWay(ev).map((p) => onSheet(s, p))]; return { on: 'pen', pts, straight: ev.shiftKey }; },
+      kept: (g) => {
+        keep(g);
+        const s = sheetNow(), last = freeOf(flow)?.ink.at(-1);
+        if (!s || !last) return;
+        const r = reachOf(last.pts), a = inLayer(s, [r.x, r.y]), b = inLayer(s, [r.x + r.w, r.y + r.h]);
+        if (a.x < 0 || a.y < 0 || b.x > layer.clientWidth || b.y > layer.clientHeight) paper = freeLayout($state.snapshot(flow)).frame;
+      },
+    });
+  }
+  const REACH = { mouse: 8, finger: 14 }; // of the eraser
+  function rub(e: PointerEvent) {
+    const ink = freeOf($state.snapshot(flow))?.ink ?? [], gone = new Set<number>(), reach = e.pointerType === 'mouse' ? REACH.mouse : REACH.finger;
+    let from: Pt | null = null;
+    take(e, {
+      atOnce: true,
+      gestureAt: (_, __, ev, s) => {
+        for (const p of wholeWay(ev)) {
+          const to = onSheet(s, p);
+          for (const i of touched(ink, from ?? to, to, reach / s.scale)) gone.add(i);
+          from = to;
+        }
+        return { on: 'erase', ink: [...gone] };
+      },
+    });
+  }
+  /** the sheet over the drawing while Draw is on: every press is the tool's, and a finger's stays with it as the picture
+   *  under it is drawn anew */
+  const sheet = (el: HTMLElement) => {
+    const down = (e: PointerEvent) => { if (e.button === 0) (tool === 'pen' ? draw : rub)(e); };
+    const keepFocus = (e: MouseEvent) => e.preventDefault();
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('mousedown', keepFocus);
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('mousedown', keepFocus); };
+  };
+  $effect(() => {
+    const on = !!tool;
+    untrack(() => {
+      if (on) { if (naming) commitEdit(); sel = null; linking = null; moveEnd = null; hover = null; }
+      paper = on ? sheetNow()?.frame ?? null : null;
+    });
+  });
+  $effect(() => {
+    void version;
+    const going = hand?.gesture.on === 'erase' ? hand.gesture.ink : [];
+    for (const p of host.querySelectorAll<SVGElement>('path.sl-ink')) p.classList.toggle('going', going.includes(Number(p.dataset.ink)));
+  });
+
   /** the part of the layer a selection box covers */
   function swept({ from, to }: { from: Pt; to: Pt }): Rect | null {
     const s = sheetNow();
@@ -652,11 +753,17 @@
     const under = nodeAt(cx, cy);
     return under ? mermaidBoxOf(under) : null;
   }
-  /** the frame on a picked box, for a finger: it stays while the picture under it is drawn anew, where a touch on a part
-   *  of the picture that is gone would reach nothing more */
+  /** the frame on a picked thing, for a finger: it stays while the picture under it is drawn anew, where a touch on a
+   *  part of the picture that is gone would reach nothing more */
   const grip = (el: HTMLElement) => {
-    const down = (e: PointerEvent) => { if (loose && e.button === 0 && !linking && !drag) moveFrom(e, el.dataset.box!); };
-    const click = (e: MouseEvent) => { const g = nodeAt(e.clientX, e.clientY) ?? [...host.querySelectorAll('g.node')].find((x) => mermaidBoxOf(x) === el.dataset.box); if (g) clickOn(e, g); };
+    const mine = (): Picked => (el.dataset.box ? { nodes: [el.dataset.box], ink: [] } : { nodes: [], ink: [Number(el.dataset.stroke)] });
+    const down = (e: PointerEvent) => { if (loose && e.button === 0 && !linking && !drag) moveFrom(e, mine()); };
+    const click = (e: MouseEvent) => {
+      const { nodes: [id], ink: [i] } = mine();
+      const own = id ? [...host.querySelectorAll('g.node')].find((x) => mermaidBoxOf(x) === id) : host.querySelector(`path[data-ink="${i}"]`);
+      const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => host.contains(x) && x.closest('g.node, path[data-ink]'));
+      if (under ?? own) clickOn(e, (under ?? own)!);
+    };
     el.addEventListener('pointerdown', down);
     el.addEventListener('click', click);
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('click', click); };
@@ -684,11 +791,11 @@
   const PLUS_REACH = 24; // the + let go of nearer than this to where it was is a click on it
   /** the pointer held at an edge of the card scrolls the drawing under it (up and down on the whole screen only: in a
    *  note the card is as high as the drawing), `gone` after each step */
-  function scrollAtEdges(gone: () => void) {
+  function scrollAtEdges(gone: () => void, on = true) {
     let at: { clientX: number; clientY: number } | null = null;
     const step = (v: number, lo: number, hi: number) => (v < lo + EDGE ? -SCROLL_STEP : v > hi - EDGE ? SCROLL_STEP : 0);
     const spin = setInterval(() => {
-      if (!at) return;
+      if (!at || !on) return;
       const r = host.getBoundingClientRect(), { scrollLeft, scrollTop } = host;
       host.scrollLeft += step(at.clientX, r.left, r.right);
       if (host.closest('.dblock.full')) host.scrollTop += step(at.clientY, r.top, r.bottom);
@@ -732,12 +839,18 @@
     const off = followPointer({ move: (ev) => move(ev.clientX, ev.clientY), up: (ev) => end(ev.clientX, ev.clientY), cancel: () => end(0, 0, true), holdPageScroll: finger });
   }
 
+  const TOOL_KEYS: Record<string, Tool> = { KeyP: 'pen', KeyE: 'eraser' };
   function onKey(e: KeyboardEvent) {
     if (hand) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dropHand(); } return; }
     if ((linking || moveEnd !== null) && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); linking = null; moveEnd = null; return; }
-    if (naming || laneEditing || !sel) return;
+    if (naming || laneEditing) return;
     if (!isForThisDiagram(e.target as Element)) return;
     const typing = (e.target as HTMLElement).matches?.('input:not(.armed), textarea, [contenteditable="true"]');
+    if (!sel) {
+      const by = TOOL_KEYS[e.code]; // by the key, in 한글 too
+      if (by && loose && !typing && !composing(e) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); tool = by; }
+      return;
+    }
     if (typing && layer.contains(e.target as Node)) {
       const label = (e.target as Element).matches('textarea.edge-label') && 'edge' in sel ? flow.edges[sel.edge] : null;
       if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); doneTyping(); sel = null; }
@@ -748,10 +861,10 @@
     if (typing) return;
     // ⌥ and a digit, by the key (⌥1 is "¡" on a Mac): the boxes picked come up at that press, ⌥0 as the arrows go
     const digit = e.altKey && !e.metaKey && !e.ctrlKey && /^Digit(\d)$/.exec(e.code);
-    if (digit && ('node' in sel || 'nodes' in sel)) { e.preventDefault(); e.stopPropagation(); setStep('node' in sel ? [sel.node] : sel.nodes, +digit[1]); return; }
-    if (loose && e.altKey && !e.metaKey && !e.ctrlKey && e.key in WAYS && ('node' in sel || 'nodes' in sel)) { e.preventDefault(); e.stopPropagation(); push(e, 'node' in sel ? [sel.node] : sel.nodes); }
+    if (digit && picked.nodes.length) { e.preventDefault(); e.stopPropagation(); setStep(picked.nodes, +digit[1]); return; }
+    if (loose && e.altKey && !e.metaKey && !e.ctrlKey && e.key in WAYS && anyPicked) { e.preventDefault(); e.stopPropagation(); push(e); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sel = null; }
-    else if ('nodes' in sel) { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); dropNodes(sel.nodes); } }
+    else if ('nodes' in sel) { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); dropPicked(sel); } }
     else if ('lane' in sel && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); e.stopPropagation(); void dropLane(sel.lane); }
     else if ('lane' in sel) { if (e.key === 'Enter') { e.preventDefault(); startLaneEdit(sel.lane); } }
     else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); if ('node' in sel) dropNode(sel.node); else dropEdge(sel.edge); }
@@ -826,7 +939,11 @@
   function pickedIn(now: Flowchart, s: NonNullable<typeof sel>, was: Flowchart): typeof sel {
     const has = (id: string) => now.nodes.some((n) => n.id === id);
     if ('node' in s) return has(s.node) ? s : null;
-    if ('nodes' in s) { const ids = s.nodes.filter(has); return ids.length > 1 ? { nodes: ids } : ids.length ? { node: ids[0] } : null; }
+    if ('nodes' in s) {
+      const drawn = (freeOf(now)?.ink ?? []).map((k) => String(k.pts)), were = freeOf(was)?.ink ?? [];
+      const nodes = s.nodes.filter(has), ink = s.ink.flatMap((i) => { const at = were[i] ? drawn.indexOf(String(were[i].pts)) : -1; return at < 0 ? [] : [at]; });
+      return nodes.length === 1 && !ink.length ? { node: nodes[0] } : nodes.length || ink.length ? { nodes, ink } : null;
+    }
     if ('lane' in s) return now.lanes?.some((l) => l.id === s.lane) ? s : null;
     const i = sameLine(now, s.edge, was);
     return i === null ? null : { ...s, edge: i };
@@ -879,7 +996,7 @@
     return dk && dk.width ? [{ id: '', x: dk.left - o.left, y: dk.top - o.top, w: dk.width, h: dk.height, big: DOCK_WEIGHT }] : [];
   }
   function barCover(bar: { left: number; top: number; width: number; tall: number }, own: string | null, o: DOMRect) {
-    return [...boxes.map((b) => ({ ...b, big: 1 })), ...dockArea(o)].reduce((sum, b) => {
+    return [...boxes.map((b) => ({ ...b, big: 1 })), ...strokes.map((b) => ({ ...b, id: '', big: 1 })), ...dockArea(o)].reduce((sum, b) => {
       if (b.id && b.id === own) return sum;
       const w = Math.min(bar.left + bar.width, b.x + b.w) - Math.max(bar.left, b.x), h = Math.min(bar.top + bar.tall, b.y + b.h) - Math.max(bar.top, b.y);
       return sum + (w > 0 && h > 0 ? w * h * b.big : 0);
@@ -909,7 +1026,8 @@
     return [...ids].map(boxOf).filter((b): b is Box => !!b);
   }
   const handles = $derived.by(boxesWithPlus);
-  const pickedBoxes = $derived((sel && 'node' in sel ? [sel.node] : sel && 'nodes' in sel ? sel.nodes : []).map(boxOf).filter((b): b is Box => !!b));
+  const pickedBoxes = $derived(picked.nodes.map(boxOf).filter((b): b is Box => !!b));
+  const pickedInk = $derived(picked.ink.filter((i) => strokes[i]).map((i) => ({ i, ...strokes[i] })));
 </script>
 
 {#snippet order(ids: string[], at: number | 'mixed')}
@@ -920,21 +1038,33 @@
   </button>
 {/snippet}
 
+{#snippet several()}
+  <button type="button" class:on={gathering} aria-label="Pick several" aria-pressed={gathering} title="Pick several: then tap the others"
+    onmousedown={(e) => e.preventDefault()} onclick={() => { if (editing) commitEdit(); gathering = !gathering; }}><svg viewBox="0 0 16 16"><rect x="2" y="2" width="7.5" height="7.5" rx="1.8" stroke-dasharray="2.2 1.8" /><path d="M8 11.8l1.8 1.8 4-4.4" /></svg></button>
+{/snippet}
+
 <div class="layer" bind:this={layer}>
+  {#if tool}<div class="sheet {tool}" {@attach sheet}></div>{/if}
   {#each pickedBoxes as b (b.id)}
     <div class="ring" class:hold={loose} data-box={b.id} style:left={`${b.x - 4}px`} style:top={`${b.y - 4}px`} style:width={`${b.w + 8}px`} style:height={`${b.h + 8}px`} {@attach grip}></div>
   {/each}
-  {#if sel && 'nodes' in sel}
-    {@const picked = pickedBoxes}
-    {#if picked.length && !hand}
-      {@const ids = sel.nodes}
-      {@const at = barAt((Math.min(...picked.map((b) => b.x)) + Math.max(...picked.map((b) => b.x + b.w))) / 2, Math.min(...picked.map((b) => b.y)), Math.max(...picked.map((b) => b.y + b.h)), flow.lanes?.length ? 350 : 270)}
+  {#each pickedInk as b (b.i)}
+    <div class="ring hold" data-stroke={b.i} style:left={`${b.x - 6}px`} style:top={`${b.y - 6}px`} style:width={`${b.w + 12}px`} style:height={`${b.h + 12}px`} {@attach grip}></div>
+  {/each}
+  {#if anyPicked && !selNode}
+    {@const { nodes: ids, ink } = picked}
+    {@const all = [...pickedBoxes, ...pickedInk]}
+    {#if all.length && !hand}
+      {@const many = ids.length + ink.length}
+      {@const r = around(all)}
+      {@const at = barAt(r.x + r.w / 2, r.y, r.y + r.h, flow.lanes?.length ? 350 : 270)}
       <div class="bar" style:left={`${at.left}px`} style:top={`${at.top}px`}>
         {#if flow.lanes?.length}
           <button type="button" aria-label="Lane" title="Move them to another lane" onclick={(e) => pickLanes(e, ids)}><svg viewBox="0 0 16 16"><path d="M2 4.5h12M2 8h12M2 11.5h12" /></svg><span class="lbl">Lane</span></button>
         {/if}
-        {@render order(ids, stepOf(ids))}
-        <button type="button" class="danger" aria-label={`Delete the ${ids.length} steps`} title="Delete them (⌫)" onclick={() => dropNodes(ids)}><svg viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 9h4.8l.6-9" /></svg><span class="lbl">Delete {ids.length}</span></button>
+        {#if isMobile && loose}{@render several()}{/if}
+        {#if ids.length}{@render order(ids, stepOf(ids))}{/if}
+        <button type="button" class="danger" aria-label={ink.length ? 'Delete what is picked' : `Delete the ${ids.length} steps`} title="Delete (⌫)" onclick={() => dropPicked({ nodes: ids, ink })}><svg viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 9h4.8l.6-9" /></svg><span class="lbl">Delete{many > 1 ? ` ${many}` : ''}</span></button>
       </div>
     {/if}
   {/if}
@@ -980,7 +1110,7 @@
     <div class="pickhint">{isMobile ? `Tap the box to ${linking ? 'connect' : 'move the end'} to · tap elsewhere to cancel` : `Click the box to ${linking ? 'connect' : 'move the end'} to · Esc or a click elsewhere cancels`}</div>
   {/if}
 
-  {#each moving || hand ? [] : handles as b (b.id)}
+  {#each moving || hand || tool || gathering ? [] : handles as b (b.id)}
     {@const p = plusAt(b)}
     <button class="plus" type="button" aria-label="Add a step after this, or drag onto another box to connect" title="Click: next step · Drag: connect"
       style:left={`${p.x - 11}px`} style:top={`${p.y - 11}px`} onpointerdown={(e) => handleDown(e, b.id)} {@attach holdTouch}
@@ -988,7 +1118,7 @@
       <svg viewBox="0 0 16 16"><path d="M8 4v8M4 8h8" /></svg>
     </button>
   {/each}
-  {#if loose && selBox && !editing && !linking && !drag && (!hand || hand.gesture.on === 'size')}
+  {#if loose && selBox && !editing && !linking && !drag && !gathering && (!hand || hand.gesture.on === 'size')}
     {#each CORNERS as c (c)}
       <div class="corner {c}" data-corner={c} style:left={`${c.endsWith('w') ? selBox.x - 4 : selBox.x + selBox.w + 4}px`} style:top={`${c.startsWith('n') ? selBox.y - 4 : selBox.y + selBox.h + 4}px`} {@attach corner}></div>
     {/each}
@@ -1042,9 +1172,10 @@
         {#if flow.lanes?.length}
           <button type="button" aria-label="Lane" title="Move to another lane" onmousedown={(e) => e.preventDefault()} onclick={(e) => { if (editing) commitEdit(); pickLane(e, selNode.id); }}><svg viewBox="0 0 16 16"><path d="M2 4.5h12M2 8h12M2 11.5h12" /></svg><span class="lbl">{isMobile ? 'Lane' : flow.lanes.find((l) => l.id === selNode.lane)?.label ?? 'Lane'}</span></button>
         {/if}
+        {#if isMobile && loose}{@render several()}{/if}
         {@render order([selNode.id], selNode.presentStep ?? 0)}
         <button type="button" class:on={linking === selNode.id} aria-label="Connect to another box" title="Connect: then tap the box to connect to" onmousedown={(e) => e.preventDefault()}
-          onclick={() => { if (editing) commitEdit(); linking = selNode.id; }}><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="2" /><path d="M5.5 8h7M10.5 5.5 13 8l-2.5 2.5" /></svg>{#if isMobile}<span class="lbl">Connect</span>{/if}</button>
+          onclick={() => { if (editing) commitEdit(); linking = selNode.id; }}><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="2" /><path d="M5.5 8h7M10.5 5.5 13 8l-2.5 2.5" /></svg>{#if isMobile && !loose}<span class="lbl">Connect</span>{/if}</button>
         <button type="button" class="danger" aria-label="Delete" title="Delete" onmousedown={(e) => e.preventDefault()} onclick={() => { editing = null; dropNode(selNode.id); }}><svg viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 9h4.8l.6-9" /></svg></button>
       {/if}
     </div>
@@ -1078,6 +1209,8 @@
   .layer > * { pointer-events: auto; }
   .ring { position: absolute; border-radius: 14px; box-shadow: 0 0 0 2px var(--accent); pointer-events: none; }
   :global(html.mobile) .ring.hold { pointer-events: auto; touch-action: none; }
+  .sheet { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+  .sheet.eraser { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='9' cy='9' r='7.5' fill='white' fill-opacity='.7' stroke='%23888'/%3E%3C/svg%3E") 9 9, crosshair; }
   .corner {
     position: absolute; width: 9px; height: 9px; margin: -4.5px; box-sizing: border-box; border-radius: 3px; background: var(--bg-pop);
     box-shadow: 0 0 0 1.5px var(--accent); touch-action: none; cursor: nwse-resize;
@@ -1147,6 +1280,7 @@
   .edge-label:focus { box-shadow: 0 0 0 2px var(--accent-soft); }
   :global(.diagram-canvas path.hit) { stroke: transparent !important; stroke-width: 14px !important; fill: none !important; pointer-events: stroke; cursor: pointer; }
   :global(html.mobile .diagram-canvas path.hit) { stroke-width: 30px !important; }
+  :global(.diagram-canvas path.sl-ink.going) { opacity: 0.25; }
   :global(.diagram-canvas path.flowchart-link.picked) { stroke: var(--accent-text) !important; stroke-width: 2.5px !important; }
   :global(html.mobile) .bar button { width: 40px; height: 40px; }
   :global(html.mobile) .bar button.text, :global(html.mobile) .bar button:has(.lbl), :global(html.mobile) .bar button.order { width: auto; }

@@ -105,7 +105,8 @@ interface Walk {
   midway: string[];
 }
 type Kind = 'edit' | 'type' | 'undo' | 'redo' | 'esc' | 'pointer';
-interface Act { kind: Kind; can: (w: Walk) => boolean; run: (w: Walk) => unknown }
+/** `drawing`: one that can be done while Draw is on, its sheet over the drawing; `only`, no other time */
+interface Act { kind: Kind; drawing?: 'too' | 'only'; can: (w: Walk) => boolean; run: (w: Walk) => unknown }
 
 const pick = <T,>(w: Walk, xs: T[]) => xs[Math.floor(w.r() * xs.length)];
 const q = <T extends Element = HTMLElement>(w: Walk, sel: string) => w.dom.querySelector<T>(sel);
@@ -120,13 +121,18 @@ const armedField = (w: Walk) => q<HTMLInputElement>(w, '.layer input.armed');
 const laneHeads = (w: Walk) => qa(w, '.mermaid-view g.lane-head');
 const moveLane = (w: Walk) => qa<HTMLButtonElement>(w, '.layer .bar button:is([aria-label="Move left"], [aria-label="Move right"], [aria-label="Move up"], [aria-label="Move down"]):not(:disabled)');
 
-/** what is shown picked: the boxes and lanes ringed, the line drawn picked */
+const sheet = (w: Walk) => q(w, '.layer .sheet');
+const strokes = (w: Walk) => qa(w, '.mermaid-view path.sl-ink');
+const strokeHits = (w: Walk) => qa(w, '.mermaid-view path.hit[data-ink]');
+
+/** what is shown picked: the boxes and lanes ringed, the pen's strokes by the way they go, the line drawn picked */
 function picked(w: Walk) {
-  const rings = qa(w, '.layer .ring:not(.target)').map((r) => ['left', 'top', 'width', 'height'].map((k) => parseFloat(r.style.getPropertyValue(k))));
+  const rings = qa(w, '.layer .ring:not(.target, [data-stroke])').map((r) => ['left', 'top', 'width', 'height'].map((k) => parseFloat(r.style.getPropertyValue(k))));
   const ringed = (el: Element, by: number) => { const p = placeOf(el); return !!p && rings.some((r) => [p.x - by, p.y - by, p.w + 2 * by, p.h + 2 * by].every((v, i) => Math.abs(v - r[i]) < 1)); };
   return {
     steps: boxes(w).filter((g) => ringed(g, 4)).map((g) => mermaidBoxOf(g)!).sort(),
     lanes: laneHeads(w).filter((h) => ringed(h, 2)).map((h) => (h as unknown as SVGGElement).dataset.lane!).sort(),
+    ink: qa(w, '.layer .ring[data-stroke]').map((x) => strokes(w)[Number(x.dataset.stroke)]?.getAttribute('d') ?? 'a stroke that is gone').sort(),
     line: q(w, '.mermaid-view path.flowchart-link.picked')?.getAttribute('data-id')?.replace(/^L_|_\d+$/g, '') ?? null,
   };
 }
@@ -151,7 +157,7 @@ const pointAt = (w: Walk, id: string) => {
   w.pointer = open(w) ? id : null;
 };
 const clickBox = async (w: Walk, id: string, init: MouseEventInit = {}) => { pointAt(w, id); await press(boxEl(w, id).querySelector('text, tspan, .sl-shape') ?? boxEl(w, id), init); };
-const pickedBox = (w: Walk) => { const p = picked(w); return p.steps.length === 1 && !p.lanes.length && !p.line ? p.steps[0] : null; };
+const pickedBox = (w: Walk) => { const p = picked(w); return p.steps.length === 1 && !p.lanes.length && !p.line && !p.ink.length ? p.steps[0] : null; };
 const others = (w: Walk, id: string) => boxIds(w).filter((x) => x !== id);
 const typing = (w: Walk) => document.activeElement instanceof HTMLElement && document.activeElement.matches('.layer input:not(.armed), .layer textarea');
 const pointAway = (w: Walk) => { q(w, '.mermaid-view')!.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); w.pointer = null; };
@@ -194,6 +200,7 @@ async function drag(w: Walk, el: Element, from: { x: number; y: number }, by: [n
   w.pointer = null;
 }
 const middle = (el: Element) => { const p = placeOf(el)!; return { x: p.x + p.w / 2, y: p.y + p.h / 2 }; };
+const anyPicked = (w: Walk) => { const p = picked(w); return p.steps.length + p.ink.length > 0; };
 const byHandCan = (w: Walk) => open(w) && !laneHeads(w).length && !q(w, '.layer .pickhint');
 const somewhere = (w: Walk): [number, number] => [pick(w, [-1, 1]) * Math.round(12 + w.r() * 200), Math.round(w.r() * 200 - 80)];
 
@@ -204,7 +211,24 @@ const FLOW: Record<string, Act> = {
   'a corner of the picked box dragged': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && !!q(w, '.layer .corner'), run: (w) => drag(w, pick(w, qa(w, '.layer .corner')), { x: 50, y: 50 }, somewhere(w), { shiftKey: w.r() < 0.3 }) },
   'text from the dock': { kind: 'pointer', can: byHandCan, run: async (w) => { await dockMenu(w, 'Add', 'Text'); await settle(10); if (nameField(w)?.value !== '') w.midway.push('no empty field to type the text in'); } },
   'a box made larger with ⌥⇧ and an arrow': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && !!pickedBox(w), run: (w) => key(pick(w, ['ArrowRight', 'ArrowDown']), { altKey: true, shiftKey: true }) },
-  'a box pushed with ⌥ and an arrow held': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && picked(w).steps.length > 0, run: async (w) => {
+  'Draw, from the dock': { kind: 'pointer', can: (w) => byHandCan(w) && !!q(w, '.dock button[aria-label="Draw"]'), run: async (w) => { await fromDock(w, 'Draw'); if (!sheet(w)) w.midway.push('no sheet to draw on'); } },
+  'Draw or rub out, by its key': { kind: 'pointer', can: (w) => byHandCan(w) && !typing(w) && !anyPicked(w) && !picked(w).line && document.activeElement === document.body, run: (w) => { pointAway(w); key(...pick<[string, KeyboardEventInit]>(w, [['ㅔ', { code: 'KeyP' }], ['e', { code: 'KeyE' }]])); if (!sheet(w)) w.midway.push('no sheet to draw on'); } },
+  'the pen or the eraser': { kind: 'pointer', drawing: 'only', can: () => true, run: (w) => fromDock(w, pick(w, ['Pen', 'Eraser'])) },
+  'a stroke of the pen': { kind: 'edit', drawing: 'only', can: (w) => !!sheet(w)?.matches('.pen'), run: (w) => drag(w, sheet(w)!, { x: w.r() * 300, y: w.r() * 200 }, somewhere(w), { shiftKey: w.r() < 0.3 }) },
+  'a stroke let go by Esc': { kind: 'pointer', drawing: 'only', can: (w) => !!sheet(w), run: (w) => drag(w, sheet(w)!, { x: w.r() * 300, y: w.r() * 200 }, somewhere(w), { esc: true }) },
+  'a stroke rubbed out': { kind: 'edit', drawing: 'only', can: (w) => !!sheet(w)?.matches('.eraser') && strokes(w).length > 0, run: async (w) => {
+    const all = strokes(w).length, path = pick(w, strokes(w)), [x, y] = path.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
+    const [X, Y] = path.closest('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+    await drag(w, sheet(w)!, { x: x - X - 30, y: y - Y - 2 }, [60, 4]);
+    await settle(10);
+    if (strokes(w).length >= all) w.midway.push('nothing rubbed out where the eraser went over a stroke');
+  } },
+  'done drawing': { kind: 'pointer', drawing: 'only', can: () => true, run: async (w) => { await fromDock(w, 'Done drawing'); if (sheet(w)) w.midway.push('the sheet is still there'); } },
+  'pick a stroke': { kind: 'edit', can: (w) => byHandCan(w) && strokeHits(w).length > 0, run: async (w) => { pointAway(w); const was = String(picked(w).ink), shiftKey = w.r() < 0.4; await press(pick(w, strokeHits(w)), { shiftKey }); await settle(10); if (shiftKey ? String(picked(w).ink) === was : picked(w).ink.length !== 1) w.midway.push('a stroke clicked is not picked'); } },
+  'drag a stroke': { kind: 'edit', can: (w) => byHandCan(w) && strokeHits(w).length > 0, run: (w) => drag(w, pick(w, strokeHits(w)), { x: 200, y: 150 }, somewhere(w)) },
+  'drag across empty space': { kind: 'edit', can: byHandCan, run: (w) => { pointAway(w); return drag(w, q(w, '.mermaid-view svg')!, { x: 1, y: 1 }, [w.r() * 500, w.r() * 300]); } },
+  'pick everything (⌘A)': { kind: 'edit', drawing: 'too', can: (w) => byHandCan(w) && !typing(w), run: (w) => { pointAway(w); key('a', { metaKey: true }); } },
+  'a box or a stroke pushed with ⌥ and an arrow held': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && anyPicked(w), run: async (w) => {
     const k = pick(w, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
     key(k, { altKey: true });
     for (let i = 0; i < 3; i++) { await settle(i ? 40 : 300); key(k, { altKey: true, repeat: true }); }
@@ -236,13 +260,13 @@ const FLOW: Record<string, Act> = {
   'pick a box': { kind: 'edit', can: (w) => boxIds(w).length > 0, run: (w) => clickBox(w, pick(w, boxIds(w))) },
   'pick another box too (⇧)': { kind: 'edit', can: (w) => picked(w).steps.length > 0 && boxIds(w).length > 1, run: (w) => clickBox(w, pick(w, others(w, picked(w).steps[0])), { shiftKey: true }) },
   'click empty space': { kind: 'edit', can: open, run: (w) => press(q(w, '.mermaid-view svg')!) },
-  'delete what is picked (⌫)': { kind: 'edit', can: (w) => !typing(w) && picked(w).steps.length > 0 && picked(w).steps.length < boxIds(w).length, run: () => key('Backspace') },
+  'delete what is picked (⌫)': { kind: 'edit', can: (w) => !typing(w) && anyPicked(w) && picked(w).steps.length < boxIds(w).length, run: () => key('Backspace') },
   'delete the picked box from its bar': { kind: 'edit', can: (w) => !!pickedBox(w) && boxIds(w).length > 1 && !!bar(w, 'Delete'), run: (w) => press(bar(w, 'Delete')!) },
   'its shape': { kind: 'edit', can: (w) => !!pickedBox(w) && !!bar(w, 'Box'), run: (w) => press(bar(w, pick(w, LOOKS))!) },
   'its order (⌥1)': { kind: 'edit', can: (w) => picked(w).steps.length > 0 && !typing(w), run: (w) => { const k = pick(w, [0, 1, 2]); key(['º', '¡', '™'][k], { altKey: true, code: `Digit${k}` }); } },
   'Connect: start': { kind: 'edit', can: (w) => !!pickedBox(w) && !!bar(w, 'Connect to another box') && boxIds(w).length > 1, run: (w) => press(bar(w, 'Connect to another box')!) },
   'Connect: the box to': { kind: 'edit', can: (w) => !!q(w, '.layer .pickhint'), run: (w) => clickBox(w, pick(w, boxIds(w))) },
-  'pick a line': { kind: 'edit', can: (w) => qa(w, '.mermaid-view path.hit').length > 0, run: (w) => press(pick(w, qa(w, '.mermaid-view path.hit'))) },
+  'pick a line': { kind: 'edit', can: (w) => qa(w, '.mermaid-view path.hit:not([data-ink])').length > 0, run: (w) => press(pick(w, qa(w, '.mermaid-view path.hit:not([data-ink])'))) },
   'its look': { kind: 'edit', can: (w) => !!bar(w, 'Reverse'), run: (w) => press(bar(w, pick(w, ['Arrow', 'Dotted', 'Bold']))!) },
   'its label': { kind: 'type', can: (w) => !!q(w, '.layer textarea.edge-label') && w.typedIn !== q(w, '.layer textarea.edge-label'), run: (w) => typeIn(q<HTMLTextAreaElement>(w, '.layer textarea.edge-label')!, pick(w, WORDS), w.r) },
   'reverse it': { kind: 'edit', can: (w) => !!bar(w, 'Reverse'), run: (w) => press(bar(w, 'Reverse')!) },
@@ -262,13 +286,13 @@ const FLOW: Record<string, Act> = {
   } },
   'point at a box': { kind: 'pointer', can: (w) => open(w) && boxIds(w).length > 0, run: (w) => pointAt(w, pick(w, boxIds(w))) },
   'point off the drawing': { kind: 'pointer', can: open, run: pointAway },
-  Esc: { kind: 'esc', can: (w) => open(w), run: () => key('Escape') },
+  Esc: { kind: 'esc', drawing: 'too', can: (w) => open(w), run: () => key('Escape') },
   'open it again': { kind: 'edit', can: (w) => !open(w), run: (w) => press(q(w, '.mermaid-view')!) },
   // ⌘Z in a name being typed is the field's own (the browser's), which jsdom has not
-  '↶ (⌘Z)': { kind: 'undo', can: (w) => open(w) && !typing(w), run: () => key('z', { metaKey: true }) },
-  '↶ (the dock)': { kind: 'undo', can: (w) => open(w), run: (w) => fromDock(w, 'Undo') },
-  '↷ (⇧⌘Z)': { kind: 'redo', can: (w) => open(w) && !typing(w), run: () => key('z', { metaKey: true, shiftKey: true }) },
-  '↷ (the dock)': { kind: 'redo', can: (w) => open(w), run: (w) => fromDock(w, 'Redo') },
+  '↶ (⌘Z)': { kind: 'undo', drawing: 'too', can: (w) => open(w) && !typing(w), run: () => key('z', { metaKey: true }) },
+  '↶ (the dock)': { kind: 'undo', drawing: 'too', can: (w) => open(w), run: (w) => fromDock(w, 'Undo') },
+  '↷ (⇧⌘Z)': { kind: 'redo', drawing: 'too', can: (w) => open(w) && !typing(w), run: () => key('z', { metaKey: true, shiftKey: true }) },
+  '↷ (the dock)': { kind: 'redo', drawing: 'too', can: (w) => open(w), run: (w) => fromDock(w, 'Redo') },
 };
 
 type Before = { seen: string; picked: ReturnType<typeof picked>; at: number };
@@ -300,6 +324,7 @@ function wrongInFlow(w: Walk, name: string, act: Act, before: Before): string[] 
     const was = before.picked;
     for (const s of now.steps) if (!was.steps.includes(s)) out.push(`${name} picked ${s}, which was not picked`);
     for (const l of now.lanes) if (!was.lanes.includes(l)) out.push(`${name} picked lane ${l}, which was not picked`);
+    for (const k of now.ink) if (!was.ink.includes(k)) out.push(`${name} picked a stroke that was not picked`);
     if (now.line && now.line !== was.line) out.push(`${name} picked the line ${now.line}, not ${was.line ?? 'none'}`);
   }
   if (!open(w)) return out;
@@ -376,7 +401,7 @@ async function walk(kind: keyof typeof KINDS, start: string, drawn: Drawn, seed:
     w.charts = [drawn.code];
     const trail: string[] = [];
     for (let i = 0; i < steps; i++) {
-      const can = Object.entries(acts).filter(([, a]) => a.can(w));
+      const drawing = !!sheet(w), can = Object.entries(acts).filter(([, a]) => (drawing ? !!a.drawing : a.drawing !== 'only') && a.can(w));
       const [name, act] = can[Math.floor(r() * can.length)];
       const before = { seen: seen(w), picked: picked(w), at: w.at };
       trail.push(name);

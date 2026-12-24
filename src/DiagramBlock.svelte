@@ -11,7 +11,8 @@
   import { spreadLabels } from './lib/edgeLabels';
   import { mermaidBoxOf } from './lib/lanes';
   import { arranged, freeLayout, freeSvg, settled } from './lib/free';
-  import { after, type Held } from './lib/hand';
+  import { after, type Held, type Tool } from './lib/hand';
+  import type { Rect } from './lib/routes';
   import { drawer } from './lib/charts';
   import { drawIn, flow as flowLines, focus, play, timeline } from './lib/diagramMotion';
   import { across, freeOf, fromCode, isEmpty, toCode, whyCode, type Diagram, type Flowchart } from './lib/diagram';
@@ -75,7 +76,10 @@
   /** the open flowchart a hand can put things anywhere on, as it is in the note */
   const still = $derived.by(() => { void mine; const f = flow; return f && untrack(() => (!f.lanes?.length && evesOwn(f) ? $state.snapshot(f) : null)); });
   let hand = $state.raw<Held | null>(null);
-  const seen = $derived(still && hand ? after(still, hand.gesture) : still);
+  let tool = $state<Tool | null>(null), paper = $state.raw<Rect | null>(null);
+  $effect(() => { if (!still) tool = null; });
+  // what the eraser has touched is there, faded, until it is let go
+  const seen = $derived(still && hand && hand.gesture.on !== 'erase' ? after(still, hand.gesture) : still);
   const layout = $derived(seen && freeOf(seen) ? freeLayout(seen) : null);
 
   let svg = $state(''), error = $state(''), seq = 0, drawTimer: ReturnType<typeof setTimeout> | undefined;
@@ -88,7 +92,7 @@
     clearTimeout(drawTimer);
     const n = ++seq;
     if (layout) {
-      svg = freeSvg(layout, LANE_SCALE, hand?.frame);
+      svg = freeSvg(layout, LANE_SCALE, hand?.frame ?? paper ?? undefined);
       error = ''; shown = []; drawnFolds = f;
       onError(false);
       return;
@@ -198,7 +202,7 @@
       return !!h && typing && root.contains(t) && !t.closest('.layer') && stepHistory(e, h);
     }
     const escapeOut = (e: KeyboardEvent) => e.key === 'Escape' && take(e) && (backOrLeave(), true);
-    const holdSelectAll = (e: KeyboardEvent, t: Element) => (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && (t === document.body || root.contains(t)) && take(e);
+    const holdSelectAll = (e: KeyboardEvent, t: Element) => (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && (t === document.body || root.contains(t)) && take(e) && (still && freeOf(still) && flowEd?.pickAll(), true);
     const undoInDrawing = (e: KeyboardEvent, t: Element) => { const h = historyKey(e); return !!h && (t === document.body || root.contains(t)) && stepHistory(e, h); };
     const swallowStrayKey = (e: KeyboardEvent, t: Element) => !!chart && t === document.body && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete') && take(e);
     const keys = (e: KeyboardEvent) => {
@@ -324,6 +328,10 @@
     e.stopPropagation();
     ui.openMenu(under(e.currentTarget as HTMLElement), items);
   }
+  const TOOLS: [Tool, string, string, string][] = [
+    ['pen', 'Pen', 'Pen (P)', '<path d="M10.8 2.8l2.4 2.4-7.6 7.6-3 .6.6-3z"/><path d="M9.3 4.3l2.4 2.4"/>'],
+    ['eraser', 'Eraser', 'Eraser (E): rubs out strokes', '<path d="M6.2 13 2.9 9.7a1.2 1.2 0 0 1 0-1.7l5-5a1.2 1.2 0 0 1 1.7 0l3.5 3.5a1.2 1.2 0 0 1 0 1.7L8.3 13zM5.4 5.5l5.1 5.1M8.3 13h5"/>'],
+  ];
   let flowEd = $state<ReturnType<typeof FlowEditor> | null>(null);
   const chart = $derived(active && d && d.kind !== 'flowchart' ? d : null);
   let chartEd = $state<ReturnType<typeof ChartEditor> | null>(null);
@@ -465,14 +473,24 @@
       {/each}
     </div>
   {/if}
-  {#if flow && canvas && svg && !error}<FlowEditor bind:this={flowEd} {flow} {layout} loose={!!still} bind:hand onheld={(key) => (typedNow = key)} host={canvas} version={standing} pickOnOpen={pick} />{/if}
+  {#if flow && canvas && svg && !error}<FlowEditor bind:this={flowEd} {flow} {layout} loose={!!still} bind:hand bind:tool bind:paper onheld={(key) => (typedNow = key)} host={canvas} version={standing} pickOnOpen={pick} />{/if}
   {#if chart && canvas && svg && !error}<ChartEditor bind:this={chartEd} d={chart} host={canvas} version={svg} {pick} {pickField} />{/if}
   {#if !error && svg}
     <div class="dock" class:on={active || codeShown} role="toolbar" aria-label="Diagram tools">
-      {#if active && d}
+      {#if tool}
+        {#each TOOLS as [t, label, tip, icon] (t)}
+          <button type="button" class:on={tool === t} aria-label={label} aria-pressed={tool === t} data-tip={tip} onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); tool = t; }}><svg viewBox="0 0 16 16">{@html icon}</svg></button>
+        {/each}
+        <button type="button" class="done" aria-label="Done drawing" data-tip="Done (Esc)" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); tool = null; }}>Done</button>
+      {:else if active && d}
         {#if addItems().length}
           <button type="button" tabindex={dockTab} style="--i: 0" aria-label="Add" data-tip="Add" onmousedown={(e) => e.preventDefault()} onclick={(e) => menuFrom(e, addItems())}>
             <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
+          </button>
+        {/if}
+        {#if still}
+          <button type="button" tabindex={dockTab} style="--i: 0" aria-label="Draw" data-tip="Draw freehand (P)" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); tool = 'pen'; }}>
+            <svg viewBox="0 0 16 16">{@html TOOLS[0][3]}</svg>
           </button>
         {/if}
         {#if flow && evesOwn(flow)}
@@ -492,14 +510,14 @@
         </button>
         <i class="sep"></i>
       {/if}
-      {#if playable && !active}
+      {#if playable && !active && !tool}
         <button type="button" class="mermaid-play" class:on={!!playing} style="--i: 1" aria-label={playing ? 'Stop' : 'Play'} data-tip={playing ? 'Stop' : 'Play it a step at a time'}
           onclick={(e) => { e.stopPropagation(); togglePlay(); }}>
           {#if playing}<svg viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>
           {:else}<svg viewBox="0 0 16 16"><path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5z" /></svg>{/if}
         </button>
       {/if}
-      {#if !full}
+      {#if !full && !tool}
         <button type="button" class="mermaid-expand" style="--i: 2" aria-label="Full screen" data-tip="Full screen: zoom in and edit"
           onclick={(e) => { e.stopPropagation(); if (canvas?.firstElementChild) enterFull(); }}>
           <svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" /></svg>
@@ -512,9 +530,11 @@
       <button type="button" tabindex={dockTab} class="edit" style="--i: 4" aria-label="Redo" data-tip="Redo (⇧⌘Z)" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); flush(); onHistory(true); }}>
         <svg viewBox="0 0 16 16"><path d="M10.5 4l3 3-3 3M13.5 7h-7a4 4 0 0 0 0 8H8" /></svg>
       </button>
-      <button type="button" tabindex={dockTab} class="danger edit" style="--i: 5" aria-label="Delete diagram" data-tip="Delete diagram" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); flush(); active = false; onDelete(true); }}>
-        <svg viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 9h4.8l.6-9" /></svg>
-      </button>
+      {#if !tool}
+        <button type="button" tabindex={dockTab} class="danger edit" style="--i: 5" aria-label="Delete diagram" data-tip="Delete diagram" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); flush(); active = false; onDelete(true); }}>
+          <svg viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 9h4.8l.6-9" /></svg>
+        </button>
+      {/if}
     </div>
   {/if}
   {#if full}
@@ -581,6 +601,8 @@
     display: inline-flex; align-items: center; justify-content: center;
     opacity: 0; transform: translateY(-3px); transition: opacity 0.2s ease calc(var(--i, 0) * 25ms), transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.2) calc(var(--i, 0) * 25ms), background 0.12s, color 0.12s;
   }
+  .dock button.on { background: var(--accent-soft); color: var(--accent-text); }
+  .dock button.done { width: auto; padding: 0 11px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--accent-text); }
   .dock svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .dock button[aria-label='More'] svg { fill: currentColor; stroke: none; }
   .dock .sep { width: 1px; height: 16px; margin: 0 3px; background: var(--line, var(--bg-hover)); }
@@ -593,7 +615,8 @@
     .dock button.danger:hover { color: #ff453a; }
   }
   .dock button:active { transform: scale(0.92); }
-  :global(html.mobile) .dock button { width: 40px; height: 38px; }
+  :global(html.mobile) .dock button { width: 37px; height: 38px; }
+  :global(html.mobile) .dock button.done { width: auto; }
   :global(html.mobile) .dock { opacity: 1; transform: none; pointer-events: auto; }
   :global(html.mobile) .dock button { opacity: 1; transform: none; }
   :global(html.mobile) .dblock:not(.active) .dock:not(.on) .edit { display: none; }
