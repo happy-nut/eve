@@ -9,6 +9,7 @@
   import { normHost, webBase } from './lib/github';
   import { ui, errorText } from './lib/ui.svelte';
   import { appearance, PASTELS, SIZE_MIN, SIZE_MAX, WEIGHT_MIN, WEIGHT_MAX, weightName, FONTS, THEMES, SLIDE_TURNS, CODE_THEMES, CODE_SHADES, type Theme, type CodeShade, type SlideTurn } from './lib/appearance.svelte';
+  import { DAY_FORMATS, type DayFormat } from './lib/date';
   import Keys from './Keys.svelte';
   import Select from './Select.svelte';
   import Slider from './Slider.svelte';
@@ -225,6 +226,10 @@
           <input type="checkbox" class="switch" checked={appearance.s.autoIcon}
             onchange={(e) => appearance.set({ autoIcon: e.currentTarget.checked })} />
         </label>
+        <div class="row">
+          <span class="label">Dates <span class="sub">how a day reads in a note (@ → a day), in its title too</span></span>
+          <Select label="Dates" value={appearance.s.dayFormat} options={DAY_FORMATS} onchange={(v) => appearance.set({ dayFormat: v as DayFormat })} />
+        </div>
         <label class="row">
           <span class="label">Spelling help <span class="sub">misspellings underlined, words corrected and a sentence's first letter capitalised as you type</span></span>
           <input type="checkbox" class="switch" checked={appearance.s.autoCorrect}

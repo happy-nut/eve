@@ -26,11 +26,21 @@ export function daysFrom(iso: string, now: Date = new Date()): number | null {
   return Math.round((then.getTime() - today.getTime()) / 86_400_000);
 }
 
+export const DAY_FORMATS = [['dots', '2025.01.31'], ['dashes', '2025-01-31']] as const;
+export type DayFormat = (typeof DAY_FORMATS)[number][0];
+let dayFormat: DayFormat = 'dots';
+const chipsDrawn = new Set<() => void>();
+export function setDayFormat(format: DayFormat): void {
+  if (format === dayFormat) return;
+  dayFormat = format;
+  for (const draw of chipsDrawn) draw();
+}
+
 export function dateLabel(iso: string, now: Date = new Date(), locale?: string): string {
   const diff = daysFrom(iso, now);
   if (diff === null) return iso;
   if (Math.abs(diff) <= 1) return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(diff, 'day');
-  return iso.replace(/-/g, '.');
+  return dayFormat === 'dashes' ? iso : iso.replace(/-/g, '.');
 }
 
 export function typedDay(text: string): string | null {
@@ -246,14 +256,16 @@ export const DateMention = Node.create<DateMentionOptions>({
       const dom = document.createElement('span');
       dom.className = node.attrs.remind ? 'datechip remind' : 'datechip';
       dom.dataset.date = date;
-      dom.textContent = chipLabel(chipAttrs(node.attrs));
+      const draw = () => { dom.textContent = chipLabel(chipAttrs(node.attrs)); };
+      draw();
+      chipsDrawn.add(draw);
       dom.title = node.attrs.remind ? `${date} ${node.attrs.time}` : date; // the day itself, for when the chip says "yesterday"
       // a click opens its menu (a reminder's time, or one set); the chip is chosen by the click as before
       dom.addEventListener('click', () => { const pos = typeof getPos === 'function' ? getPos() : undefined; if (typeof pos === 'number' && editor.isEditable) onChip(editor, pos, dom); });
       // ponytail: the wording is worked out when the chip is drawn. An app left open across midnight
       // keeps yesterday's reading until the note is opened again; re-read the day on a timer if that
       // ever matters.
-      return { dom };
+      return { dom, destroy: () => { chipsDrawn.delete(draw); } };
     };
   },
 

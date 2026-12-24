@@ -1,7 +1,7 @@
 import { test, expect, afterEach } from 'vitest';
 import { createEditor } from './editor';
 import { type, press } from './testEditor';
-import { isoDay } from './date';
+import { isoDay, setDayFormat } from './date';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const made: { destroy(): void }[] = [];
@@ -137,4 +137,15 @@ test('the reminders due since the last look ring once; a day back at most, a del
   expect(dueReminders(notes, at(8), at(9, 0)).map((r) => [r.id, r.title, r.line])).toEqual([['a', 'Plan', 'call Bo']]);
   expect(dueReminders(notes, at(9, 0), at(9, 30))).toEqual([]); // rung already
   expect(dueReminders(notes, at(0) - 3 * 86_400_000, at(10)).map((r) => r.line)).toEqual(['call Bo', 'send']); // asleep for days: the last day only
+});
+
+test('the way a day is written, changed in Settings, is how the chips on screen read at once (a title\'s too)', async () => {
+  const { ed } = editor();
+  ed.commands.setContent('# 회의 @2025-01-01\n\non @2025-03-09');
+  const shown = () => [...ed.view.dom.querySelectorAll('.datechip')].map((c) => c.textContent);
+  expect(shown()).toEqual(['2025.01.01', '2025.03.09']);
+  setDayFormat('dashes');
+  expect(shown()).toEqual(['2025-01-01', '2025-03-09']);
+  setDayFormat('dots');
+  expect(shown()).toEqual(['2025.01.01', '2025.03.09']);
 });

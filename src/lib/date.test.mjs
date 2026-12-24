@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import MarkdownIt from 'markdown-it';
 import reminderCases from './reminderCases.json' with { type: 'json' };
-import { isoDay, dayFrom, daysFrom, dateLabel, typedDay, dayChoices, dateMarkdown,
+import { isoDay, dayFrom, daysFrom, dateLabel, setDayFormat, typedDay, dayChoices, dateMarkdown,
   shiftDays, shiftMonths, monthGrid, weekdayNames, remindersIn, remindChoices, remindTime, chipLabel } from './date.ts';
 
 // a fixed "now", late enough in the day that a UTC-based answer would land on the next date
@@ -26,6 +26,10 @@ assert.equal(dateLabel(written, now, 'en'), 'today');
 assert.equal(dateLabel(written, new Date(2026, 8, 25, 9, 0), 'en'), 'yesterday');
 assert.equal(dateLabel(written, new Date(2026, 8, 23, 9, 0), 'en'), 'tomorrow');
 assert.equal(dateLabel(written, new Date(2026, 8, 26, 9, 0), 'en'), '2026.09.24', 'further out: the date');
+setDayFormat('dashes');
+assert.equal(dateLabel(written, new Date(2026, 8, 26, 9, 0), 'en'), '2026-09-24', 'the date with dashes, when Settings says so');
+assert.equal(dateLabel(written, now, 'en'), 'today', 'a day beside today still reads as a word');
+setDayFormat('dots');
 
 assert.equal(typedDay('2026-09-24'), '2026-09-24');
 assert.equal(typedDay('2026.9.4'), '2026-09-04', 'dots and single digits');

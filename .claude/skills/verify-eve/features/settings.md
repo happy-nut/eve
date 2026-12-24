@@ -21,6 +21,9 @@ picks a light or dark look that stays after the app is opened again.
   and the open note change at once, and stay after a reload. A phone has Size, Weight and Line height only. (Size, Weight and Line
   height driven; Width not. General → Window's Opening width / height size the Mac window through Tauri: not proved
   here.)
+- `settings-dates`: General → Dates (`2025.01.31` or `2025-01-31`) is how a day's chip reads in a note, its title
+  included; the chips on screen change as it is picked, and the choice is kept over a reload. A day beside today
+  still reads as a word (today, tomorrow).
 
 ## How to get to it (user POV)
 
@@ -60,6 +63,13 @@ Preconditions: the default three notes. Run: `node .claude/skills/verify-eve/dri
   ```
   `document.documentElement.dataset.theme` is `dark`, `body` is `rgb(11, 12, 16)`. Esc, then ⌘⇧L: `light`,
   `rgb(255, 255, 255)`; after a reload still `light`.
+- `settings-dates` **Dates.** A day in the note first (`@2025-01-01`, Enter), then
+  ```js
+  await t.key(`${t.mod}+Comma`);
+  await t.click('button[aria-label="Dates"]');
+  await t.click('[role="listbox"] [role="option"]:has-text("2025-01-31")');
+  ```
+  `.tiptap .datechip` reads `2025-01-01` where it read `2025.01.01`; Esc, and after a reload it still does.
 
 - `settings-slider` **Slider.**
   ```js

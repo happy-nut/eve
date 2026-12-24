@@ -2,6 +2,7 @@ import { setWindowSize, isMobile, paintWindowBackground } from './platform';
 import codeThemes from './codeThemes.json';
 import tauriConf from '../../src-tauri/tauri.conf.json';
 import { saved, save } from './stored';
+import { setDayFormat, type DayFormat } from './date';
 const LS = 'eve.appearance';
 
 export const FONTS: { id: string; label: string; stack: string }[] = [
@@ -49,6 +50,7 @@ interface Appearance {
   slideTurn: SlideTurn; slideBuild: boolean;
   codeTheme: string;
   codeShade: CodeShade;
+  dayFormat: DayFormat;
 }
 export const PASTELS = ['#fff1a8', '#c9f2d4', '#cfe3ff', '#ffd6e3', '#e5d8ff'];
 export const SIZE_MIN = 12, SIZE_MAX = 28;
@@ -57,7 +59,7 @@ export const weightName = (w: number): string => ({ 300: 'Light', 400: 'Regular'
 const ZOOMS = [0.5, 0.58, 0.67, 0.73, 0.8, 0.9, 1, 1.12, 1.25, 1.37, 1.5, 1.73, 2, 2.24, 2.5, 2.74, 3], ZOOM_MIN = 9, ZOOM_MAX = 48;
 const [MAIN_WINDOW] = tauriConf.app.windows;
 const OLD_DEFAULT_WIDTH = 820;
-const DEFAULTS: Appearance = { theme: 'system', font: 'system', custom: '', size: isMobile ? 17 : 15, weight: 400, lineHeight: isMobile ? 1.65 : 1.6, width: 900, zoom: 0, closeSidebarOnWrite: false, autoIcon: true, autoCorrect: false, tableCopyMarkdown: true, highlights: [...PASTELS], dailyNotes: false, dailyReminder: false, reminderAt: '21:00', dailyInWidget: false, winW: MAIN_WINDOW.width, winH: MAIN_WINDOW.height, summon: true, slideTurn: 'push', slideBuild: true, codeTheme: 'eve', codeShade: 'auto' };
+const DEFAULTS: Appearance = { theme: 'system', font: 'system', custom: '', size: isMobile ? 17 : 15, weight: 400, lineHeight: isMobile ? 1.65 : 1.6, width: 900, zoom: 0, closeSidebarOnWrite: false, autoIcon: true, autoCorrect: false, tableCopyMarkdown: true, highlights: [...PASTELS], dailyNotes: false, dailyReminder: false, reminderAt: '21:00', dailyInWidget: false, winW: MAIN_WINDOW.width, winH: MAIN_WINDOW.height, summon: true, slideTurn: 'push', slideBuild: true, codeTheme: 'eve', codeShade: 'auto', dayFormat: 'dots' };
 
 function load(): Appearance {
   const { hideSidebarOnEdit: _, ...kept } = saved<Partial<Appearance> & { hideSidebarOnEdit?: unknown }>(LS, {});
@@ -100,6 +102,7 @@ class AppearanceStore {
       void paintWindowBackground();
     });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => void paintWindowBackground());
+    $effect(() => { setDayFormat(this.s.dayFormat); });
     $effect(() => { void setWindowSize(this.s.winW, this.s.winH); });
   }
 }
