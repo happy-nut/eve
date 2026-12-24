@@ -114,6 +114,12 @@ test('Arrange moves a step a line leads to after the step it comes from, and lea
   expect(moved(boxes(loop), boxes({ ...loop, at: pinsOf(loop, { tidy: true }) }))).toEqual([]);
 });
 
+test('the places first kept are kept again the same: a change is written once, for one ↶', () => {
+  const half = fromCode('flowchart LR\n  A(["Order"])\n  B("Check the stock")\n  C{"In stock?"}\n  A --> B') as Flowchart;
+  const at = pinsOf(half);
+  expect(pinsOf({ ...half, at })).toEqual(at);
+});
+
 // ---- drawn by hand: each box where it was put ----
 const handBoxes = (d: Flowchart) => Object.fromEntries(freeLayout(d).boxes);
 const touching = (bs: Record<string, Rect>) => Object.entries(bs).flatMap(([p, a], i, all) => all.slice(i + 1).filter(([, b]) => overlaps(a, b)).map(([q]) => `${p}×${q}`));

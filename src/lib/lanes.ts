@@ -117,7 +117,11 @@ export function inkPath(pts: Pt[]): string {
 export const pinsAs = (d: Pick<Flowchart, 'dir' | 'lanes'>) => `${d.dir} ${d.lanes?.length ? 'lanes' : 'free'}`;
 
 /** where each step is drawn now, as `Flowchart.at` keeps it */
-export const pinsOf = (d: Flowchart, how: { tidy?: boolean } = {}): Pinned => ({ as: pinsAs(d), pins: inColumns(d, how).pins });
+export function pinsOf(d: Flowchart, how: { tidy?: boolean } = {}): Pinned {
+  const as = pinsAs(d), pins = inColumns(d, how).pins;
+  // whole numbers, a middle at a half among them: where a chart pinned there is drawn, not a point beside it
+  return { as, pins: inColumns({ ...d, at: { as, pins } }).pins };
+}
 
 export const laneSvg = (d: Flowchart, minScale?: number): string => paint(inColumns(d).scene, minScale);
 
