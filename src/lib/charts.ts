@@ -1,16 +1,24 @@
-import { fromCode, ganttDates, type Flowchart, type Gantt, type Pie, type Timeline } from './diagram';
+import { freeOf, fromCode, ganttDates, type Flowchart, type Gantt, type Pie, type Timeline } from './diagram';
 import { esc, laneSvg } from './lanes';
+import { freeLayout, freeSvg } from './free';
 import { mindSvg } from './mindmap';
 import { huesOf } from './chartHues';
 
-export const lanesCanDraw = (d: Flowchart) => !!d.lanes?.length
-  || (d.nodes.length > 0 && (d.dir === 'TD' || d.dir === 'LR') && !d.keptLines?.length && !d.preamble?.length
-    && !d.nodes.some((n) => n.raw || n.mermaidClass) && !d.edges.some((e) => e.writtenArrow));
+const evesOwn = (line: string) => /^%%\s*eve:/.test(line);
+/** what draws a flowchart: Eve, its steps in columns (in lanes or without) or where a hand put them; or mermaid, one
+ *  with something in it only mermaid shows */
+export function drawer(d: Flowchart): 'columns' | 'free' | 'mermaid' {
+  if (d.lanes?.length) return 'columns';
+  const free = freeOf(d);
+  const plain = (d.nodes.length > 0 || !!free?.ink.length) && (d.dir === 'TD' || d.dir === 'LR') && !d.keptLines?.some((l) => !evesOwn(l)) && !d.preamble?.length
+    && !d.nodes.some((n) => n.raw || n.mermaidClass) && !d.edges.some((e) => e.writtenArrow);
+  return !plain ? 'mermaid' : free ? 'free' : 'columns';
+}
 
 export function chartHtml(code: string, laneMin = 0.64): string | null {
   const d = fromCode(code);
   if (!d) return null;
-  if (d.kind === 'flowchart' && lanesCanDraw(d)) return laneSvg(d, laneMin);
+  if (d.kind === 'flowchart') { const by = drawer(d); return by === 'mermaid' ? null : by === 'free' ? freeSvg(freeLayout(d), laneMin) : laneSvg(d, laneMin); }
   if (d.kind === 'sequence' && !d.people.length) return `<div class="chart chart-empty"><p>Nothing to show yet</p></div>`;
   if (d.kind === 'mindmap') return mindSvg(d, laneMin);
   if (d.kind === 'pie') return pie(d);

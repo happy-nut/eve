@@ -66,7 +66,7 @@ function plainText(ed: Editor): string {
 }
 const forOtherApps = (saved: string) => saved
   .replace(/\n[> ]*\n[> ]*<!-- eve:[^>]*-->(?=\n|$)/g, '')
-  .replace(/\n[> ]*[ \t]*%% eve:at .*(?=\n|$)/g, '')
+  .replace(/\n[> ]*[ \t]*%% eve:\w+ .*(?=\n|$)/g, '')
   .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/g, '$1')
   .replace(/^([> ]*)\u00a0$/gm, (_, prefix: string) => prefix.trimEnd());
 const isBlank = (line: string) => /^[> \t]*$/.test(line);

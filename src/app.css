@@ -473,6 +473,8 @@ svg.lanes :not(.sl-pill, .sl-circle) > .sl-shape {
 svg.lanes :is(.sl-pill, .sl-circle) .sl-shape { stroke: var(--d-tint-line); filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--c0) 14%, transparent)); }
 svg.lanes .sl-lit0 { stop-color: light-dark(#f5f9ff, #24314a); } svg.lanes .sl-lit1 { stop-color: var(--d-tint); }
 svg.lanes :is(.sl-pill, .sl-circle) .sl-text { fill: var(--d-tint-text); font-weight: 600; }
+svg.lanes .sl-words .sl-shape { fill: transparent; stroke: none; filter: none; }
+svg.lanes .sl-ink { fill: none; stroke: var(--c, var(--d-fg)); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 svg.lanes .sl-diamond .sl-shape { fill: var(--d-ask); stroke: var(--d-ask-line); }
 svg.lanes .sl-text { fill: var(--d-strong); font-size: 14px; }
 svg.lanes .sl-edge { fill: none; stroke: var(--d-edge); stroke-width: 1.4; stroke-linecap: round; }

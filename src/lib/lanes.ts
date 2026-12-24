@@ -1,4 +1,4 @@
-import type { FlowEdge, Flowchart, FlowNode, Pinned } from './diagram';
+import type { FlowEdge, Flowchart, FlowNode, Pinned, Pt, Shape, Stroke } from './diagram';
 
 export const FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif";
 let ctx: CanvasRenderingContext2D | null | undefined;
@@ -38,7 +38,6 @@ const LANE_PAD = 14;
 const LOOP = 20; // how far a line back into its own step stands out from it (its label's middle, clear of the box)
 let uid = 0;
 
-type Pt = [number, number];
 /** a line's label, wrapped, and its size along the flow (m) and across it (c) */
 export interface Chip { lines: string[]; m: number; c: number }
 /** a step where it goes: its middle, along the flow (m) and across it (c) */
@@ -51,23 +50,31 @@ export interface Scene {
   across: boolean;
   frame: { m0: number; c0: number; m1: number; c1: number };
   steps: Placed[];
-  lines: (Way & { e: FlowEdge; chip: Chip })[];
+  /** `label`: the middle of its chip */
+  lines: (Way & { e: FlowEdge; chip: Chip; label: Pt })[];
   lanes: { id: string; name: string[]; c: number; span: number }[];
   head: number;
+  ink: Stroke[];
 }
 
 interface Box extends Placed { rank: number; lane: number; slot: number }
 
-/** a step's words wrapped, and how big it is around them */
-export function sized(n: FlowNode): { lines: string[]; w: number; h: number } {
-  const diamond = n.shape === 'diamond';
-  const lines = wrap(n.label, diamond ? 96 : 120, SIZE);
-  const tw = Math.max(...lines.map((l) => textW(l, SIZE)));
-  let w = Math.max(72, Math.ceil(tw) + 28), h = Math.max(42, lines.length * LINE + 22);
-  if (diamond) { w = Math.ceil(tw) + 64; h = Math.max(64, lines.length * LINE + 40); }
-  if (n.shape === 'circle') { w = h = Math.max(64, Math.ceil(tw) + 28); }
-  if (n.shape === 'db') h += 10;
-  return { lines, w, h };
+/** how wide a shape's words run before they wrap, the room around them, and the least it is drawn */
+const BOX_ROOM = { wrap: 120, side: 28, top: 22, w: 72, h: 42 };
+const ROOM: Partial<Record<Shape, typeof BOX_ROOM>> = {
+  db: { ...BOX_ROOM, top: 32, h: 52 }, circle: { ...BOX_ROOM, w: 64, h: 64 },
+  diamond: { wrap: 96, side: 64, top: 40, w: 0, h: 64 }, text: { wrap: 240, side: 12, top: 8, w: 24, h: 27 },
+};
+/** a step's words wrapped, and how big it is around them; `least`: a size it was given, which its words wrap to and may
+ *  only grow */
+export function sized(n: FlowNode, least?: { w: number; h: number }): { lines: string[]; w: number; h: number } {
+  const room = ROOM[n.shape] ?? BOX_ROOM, circle = n.shape === 'circle';
+  const lines = wrap(n.label, least ? least.w - room.side : room.wrap, SIZE);
+  const across = Math.ceil(Math.max(...lines.map((l) => textW(l, SIZE)))) + room.side, down = lines.length * LINE + room.top;
+  const w = Math.max((least ?? room).w, across), h = Math.max((least ?? room).h, down);
+  if (!circle) return { lines, w, h };
+  const d = least ? Math.max(w, h) : w;
+  return { lines, w: d, h: d };
 }
 
 export function chipOf(e: FlowEdge, across: boolean): Chip {
@@ -88,6 +95,22 @@ function rounded(pts: Pt[], r = 10): string {
     d += ` L${x - ux * a},${y - uy * a} Q${x},${y} ${x + vx * b},${y + vy * b}`;
   }
   return d;
+}
+
+const SHARP = Math.cos(Math.PI / 3); // a turn wider than this in a stroke is a corner, and stays one
+/** a stroke through its points, its gentle turns rounded */
+export function inkPath(pts: Pt[]): string {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  if (pts.length === 1) return `${d} l0,0`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [[px, py], [x, y], [nx, ny]] = [pts[i - 1], pts[i], pts[i + 1]];
+    const a = Math.hypot(x - px, y - py), b = Math.hypot(nx - x, ny - y), r = Math.min(a, b) / 2;
+    if (!r || ((x - px) * (nx - x) + (y - py) * (ny - y)) / (a * b) < SHARP) { d += ` L${x},${y}`; continue; }
+    const at = (qx: number, qy: number, len: number) => `${+(x + ((qx - x) * r) / len).toFixed(1)},${+(y + ((qy - y) * r) / len).toFixed(1)}`;
+    d += ` L${at(px, py, a)} Q${x},${y} ${at(nx, ny, b)}`;
+  }
+  const [x, y] = pts[pts.length - 1];
+  return `${d} L${x},${y}`;
 }
 
 /** what a chart's pins are kept for: drawn in another direction, or with lanes where it had none, they are let go of */
@@ -114,7 +137,7 @@ export function inColumns(d: Flowchart, how: { tidy?: boolean } = {}): { scene: 
   const boxes = new Map<string, Box>();
   for (const n of d.nodes) boxes.set(n.id, { n, ...sized(n), rank: 0, lane: laneOf(n), slot: 0, m: 0, c: 0, hue: 0 });
   const edges = d.edges.filter((e) => boxes.has(e.from) && boxes.has(e.to));
-  const pinned = d.at?.as === pinsAs(d) ? d.at.pins : {};
+  const pinned = d.at && 'pins' in d.at && d.at.as === pinsAs(d) ? d.at.pins : {};
   const pin = (b: Box): [number, number, number] | undefined => pinned[b.n.id];
   for (const b of boxes.values()) { const p = pin(b); if (p) b.rank = Math.max(0, p[0]); }
 
@@ -359,23 +382,26 @@ export function inColumns(d: Flowchart, how: { tidy?: boolean } = {}): { scene: 
   // past the edge)
   let C = Math.max(1, laneC.reduce((a, b) => a + b, 0), ...chips.map((ch) => ch.c + 8));
   ways.forEach((w, i) => { for (const [, c] of w.pts) C = Math.max(C, c + (chips[i].lines.length ? chips[i].c / 2 + 4 : 4)); });
+  const frame = { m0: 0, c0: 0, m1: M, c1: C }, steps = [...boxes.values()];
+  const lines = ways.map((w, i) => ({ ...w, e: edges[i], chip: chips[i] }));
+  const labels = labelSpots(steps, lines, LR, frame, HEAD_M);
   return {
     pins,
     scene: {
-      name: plain ? 'Flowchart' : 'Swimlanes', across: LR, frame: { m0: 0, c0: 0, m1: M, c1: C }, head: HEAD_M, steps: [...boxes.values()],
-      lines: ways.map((w, i) => ({ ...w, e: edges[i], chip: chips[i] })),
+      name: plain ? 'Flowchart' : 'Swimlanes', across: LR, frame, head: HEAD_M, steps, ink: [],
+      lines: lines.map((l, i) => ({ ...l, label: labels[i] })),
       lanes: lanes.map((l, i) => ({ id: l.id, name: names[i], c: laneAt[i], span: i === lanes.length - 1 ? C - laneAt[i] : laneC[i] })),
     },
   };
 }
 
 type R = { m0: number; m1: number; c0: number; c1: number };
-/** where each line's label stands (asked for in the lines' order, each clear of the ones before): on its line, inside
- *  the frame, off the steps and the other lines */
-function labelPlacer({ across, head: HEAD_M, frame, steps, lines }: Scene): (line: number) => Pt {
+/** where each line's label stands, each clear of the ones before it: on its line, inside the frame, past the lanes'
+ *  heads (`head`), off the steps and the other lines */
+export function labelSpots(steps: Placed[], lines: (Way & { chip: Chip })[], across: boolean, frame: R, head: number): Pt[] {
   const main = (b: Placed) => (across ? b.w : b.h), cross = (b: Placed) => (across ? b.h : b.w);
   const taken: R[] = steps.map((b) => ({ m0: b.m - main(b) / 2 - 4, m1: b.m + main(b) / 2 + 4, c0: b.c - cross(b) / 2 - 4, c1: b.c + cross(b) / 2 + 4 }));
-  taken.push({ m0: -Infinity, m1: HEAD_M + 4, c0: -Infinity, c1: Infinity });
+  taken.push({ m0: -Infinity, m1: head + 4, c0: -Infinity, c1: Infinity });
   const fixed = taken.length;
   const over = (a: R, b: R) => Math.max(0, Math.min(a.m1, b.m1) - Math.max(a.m0, b.m0)) * Math.max(0, Math.min(a.c1, b.c1) - Math.max(a.c0, b.c0));
   const ALONG = [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92];
@@ -383,8 +409,8 @@ function labelPlacer({ across, head: HEAD_M, frame, steps, lines }: Scene): (lin
     const p = w.pts[k];
     return { m0: Math.min(p[0], q[0]) - 1, m1: Math.max(p[0], q[0]) + 1, c0: Math.min(p[1], q[1]) - 1, c1: Math.max(p[1], q[1]) + 1 };
   }));
-  return (own) => {
-    const { pts, at, chip } = lines[own];
+  return lines.map(({ pts, at, chip }, own) => {
+    if (!chip.lines.length) return at;
     const rect = ([m, c]: Pt): R => ({ m0: m - chip.m / 2 - 3, m1: m + chip.m / 2 + 3, c0: c - chip.c / 2 - 3, c1: c + chip.c / 2 + 3 });
     const segs = pts.slice(1).map((q, k) => [pts[k], q] as const);
     const home = segs.findIndex(([p, q]) => Math.min(p[0], q[0]) - 0.5 <= at[0] && at[0] <= Math.max(p[0], q[0]) + 0.5 && Math.min(p[1], q[1]) - 0.5 <= at[1] && at[1] <= Math.max(p[1], q[1]) + 0.5);
@@ -413,7 +439,7 @@ function labelPlacer({ across, head: HEAD_M, frame, steps, lines }: Scene): (lin
     }
     taken.push(rect(best));
     return best;
-  };
+  });
 }
 
 /** `minScale`: how far it may shrink to the note's width before it scrolls sideways in its card */
@@ -443,16 +469,14 @@ export function paint(scene: Scene, minScale = 0.8): string {
       + `</g>`;
   }).join('');
 
-  const placeLabel = labelPlacer(scene);
   const drawLines = () => {
     let paths = '';
     const labels: string[] = [];
-    lines.forEach(({ e, pts, at, chip }, i) => {
+    lines.forEach(({ e, pts, chip, label }, i) => {
       const p = pts.map(([m, c]) => xy(m, c));
       paths += `<path class="flowchart-link sl-edge ${e.line}${e.animate ? ' moving' : ''}" data-id="${esc(mermaidLineId(e.from, e.to, i))}" d="${rounded(p)}" marker-end="url(#${id}-arrow)"/>`;
       if (chip.lines.length) {
-        const [m, c] = placeLabel(i);
-        const [x, y] = xy(m, c), [w, h] = LR ? [chip.m, chip.c] : [chip.c, chip.m];
+        const [x, y] = xy(...label), [w, h] = LR ? [chip.m, chip.c] : [chip.c, chip.m];
         const tspans = chip.lines.map((l, k) => `<tspan dy="0.35em" x="${x}" y="${y + (k - (chip.lines.length - 1) / 2) * LABEL_LINE}">${esc(l)}</tspan>`).join('');
         labels.push(`<g class="edgeLabel"><g class="label" data-id="${esc(mermaidLineId(e.from, e.to, i))}"><rect class="sl-chip" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="11"/>`
           + `<text text-anchor="middle">${tspans}</text></g></g>`);
@@ -471,11 +495,14 @@ export function paint(scene: Scene, minScale = 0.8): string {
       case 'pill': shape = `<rect class="sl-shape pill" x="${l}" y="${t}" width="${b.w}" height="${b.h}" rx="${Math.min(b.h / 2, 22)}" fill="url(#${id}-lit)"/>`; break;
       case 'box': shape = `<rect class="sl-shape" x="${l}" y="${t}" width="${b.w}" height="${b.h}" rx="7"/>`; break;
       case 'db': shape = `<path class="sl-shape" d="M${l},${t + 6} a${b.w / 2},6 0 0,0 ${b.w},0 a${b.w / 2},6 0 0,0 ${-b.w},0 v${b.h - 12} a${b.w / 2},6 0 0,0 ${b.w},0 v${-(b.h - 12)}"/>`; break;
+      case 'text': shape = `<rect class="sl-shape" x="${l}" y="${t}" width="${b.w}" height="${b.h}" rx="4"/>`; break;
       default: shape = `<rect class="sl-shape" x="${l}" y="${t}" width="${b.w}" height="${b.h}" rx="12"/>`;
     }
     const words = b.lines.map((s, k) => `<tspan dy="0.35em" x="${x}" y="${y + (b.n.shape === 'db' ? 4 : 0) + (k - (b.lines.length - 1) / 2) * LINE}">${esc(s)}</tspan>`).join('');
-    return `<g class="node sl-${b.n.shape} c${b.hue % 12}${b.n.presentStep ? ` step${b.n.presentStep}` : ''}" id="${mermaidBoxId(id, esc(b.n.id))}">${shape}<text class="sl-text" text-anchor="middle">${words}</text></g>`;
+    return `<g class="node sl-${b.n.shape === 'text' ? 'words' : b.n.shape} c${b.hue % 12}${b.n.presentStep ? ` step${b.n.presentStep}` : ''}" id="${mermaidBoxId(id, esc(b.n.id))}">${shape}<text class="sl-text" text-anchor="middle">${words}</text></g>`;
   }).join('');
 
-  return svg + drawLanes() + drawLines() + drawSteps() + '</svg>';
+  const drawInk = () => scene.ink.map(({ pts, hue }, i) => `<path class="sl-ink${hue === undefined ? '' : ` c${hue % 12}`}" data-ink="${i}" d="${inkPath(pts)}"/>`).join('');
+
+  return svg + drawLanes() + drawLines() + drawSteps() + drawInk() + '</svg>';
 }

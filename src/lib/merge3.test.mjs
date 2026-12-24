@@ -32,4 +32,17 @@ assert.equal(merge3('# N\n\ntotal 100 today', '# N\n\ntotal 120 today', '# N\n\n
 assert.equal(merge3('', 'mine', 'theirs'), null);
 assert.equal(merge3('# Trip\n\npack\n\nbook\n', '# Trip\n\npack, here\n\nbook', '# Trip\n\npack\n\nbook, on the phone'), '# Trip\n\npack, here\n\nbook, on the phone',
   'a file that ends in a newline (written on github.com) and the same note as Eve saves it, without one, still merge');
+// where a box of a drawing stands is never worth a copy of the note: neighbours moved on two devices, both; the same box
+// moved on both, the place here; its words changed there, those too
+{
+  const drawn = (a, b, words = 'a') => `flowchart LR\n  n1("${words}")\n  %% eve:box n1 c0 ${a} 96,42\n  n2("b")\n  %% eve:box n2 c1 ${b} 96,42`;
+  assert.equal(merge3(drawn('0,0', '200,0'), drawn('9,9', '200,0'), drawn('0,0', '300,8')), drawn('9,9', '300,8'));
+  assert.equal(merge3(drawn('0,0', '200,0'), drawn('9,9', '200,0'), drawn('5,5', '300,8')), drawn('9,9', '300,8'));
+  const pinned = 'flowchart LR\n  n1("a")\n  n2("b")\n  %% eve:at LR free n1=0,20,50 n2=1,20,200', added = pinned.replace('\n  %%', '\n  n3("c")\n  %%').replace('0,20,50', '0,40,50');
+  const freed = drawn('0,0', '200,0');
+  assert.equal(merge3(drawn('0,0', '200,0'), drawn('9,9', '200,0'), drawn('0,0', '200,0', 'renamed')), drawn('9,9', '200,0', 'renamed'));
+  assert.equal(merge3(drawn('0,0', '200,0'), drawn('0,0', '200,0', 'renamed'), drawn('9,9', '200,0')), drawn('9,9', '200,0', 'renamed'));
+  assert.equal(merge3(drawn('0,0', '200,0'), drawn('9,9', '200,0', 'here'), drawn('5,5', '200,0', 'there')), null, 'its words made two different things: both versions kept');
+  assert.equal(merge3(pinned, freed, added), freed.replace('  %% eve:box n2', '  n3("c")\n$&'), 'put by hand here, a step added in columns there');
+}
 console.log('ok   merge3: both devices\' changes kept, conflicts not guessed at');

@@ -1,5 +1,6 @@
 
-export type Shape = 'round' | 'box' | 'pill' | 'diamond' | 'circle' | 'db';
+/** `text`: words without a box */
+export type Shape = 'round' | 'box' | 'pill' | 'diamond' | 'circle' | 'db' | 'text';
 export type Line = 'solid' | 'dotted' | 'thick';
 export interface FlowNode {
   id: string; label: string; shape: Shape; lane?: string;
@@ -17,10 +18,19 @@ export interface FlowEdge {
  *  slot in its lane (`as` ends in lanes) or its middle, and along the flow its column's middle. Drawn otherwise (another
  *  direction, lanes added) they are let go of */
 export interface Pinned { as: string; pins: Record<string, [number, number, number]> }
+export type Pt = [x: number, y: number];
+/** where a box was put: its top left, and at least how big (it grows down and right to hold its words); no size: as big
+ *  as its words. `hue`: the tint it had in columns */
+export interface Spot { x: number; y: number; w?: number; h?: number; hue?: number }
+export interface Stroke { pts: Pt[]; hue?: number }
+/** a chart drawn by hand: each box where it was put, and the pen's strokes */
+export interface Free { boxes: Record<string, Spot>; ink: Stroke[] }
 export interface Flowchart {
   kind: 'flowchart'; dir: 'LR' | 'TD' | 'RL' | 'BT'; nodes: FlowNode[]; edges: FlowEdge[]; lanes?: Lane[];
-  keptLines?: string[]; preamble?: string[]; at?: Pinned;
+  keptLines?: string[]; preamble?: string[]; at?: Pinned | Free;
 }
+export const freeOf = (d: Pick<Flowchart, 'at'>): Free | undefined => (d.at && 'boxes' in d.at ? d.at : undefined);
+export const pinnedOf = (d: Pick<Flowchart, 'at'>): Pinned | undefined => (d.at && 'pins' in d.at ? d.at : undefined);
 export const across = (d: Pick<Flowchart, 'dir'>) => d.dir === 'LR' || d.dir === 'RL';
 
 export interface Person { id: string; name: string; actor: boolean }
@@ -198,23 +208,36 @@ const brQuoted = (s: string) => `"${ent(s.split('\n').map(one).join('\n').replac
 const unlines = (s: string) => unquote(s).replace(/<br\s*\/?>/gi, '\n');
 
 const SHAPES: Record<Shape, [string, string]> = {
-  round: ['(', ')'], box: ['[', ']'], pill: ['([', '])'], diamond: ['{', '}'], circle: ['((', '))'], db: ['[(', ')]'],
+  round: ['(', ')'], box: ['[', ']'], pill: ['([', '])'], diamond: ['{', '}'], circle: ['((', '))'], db: ['[(', ')]'], text: ['[', ']'],
 };
+/** words without a box, for mermaid: a box of this class, and the class as Eve writes it */
+const TEXT_CLASS = 'text', TEXT_CLASS_DEF = `classDef ${TEXT_CLASS} fill:none,stroke:none`;
 const ARROWS: Record<Line, string> = { solid: '-->', dotted: '-.->', thick: '==>' };
 
 const lineOf = (arrow: string): Line => (arrow.includes('=') ? 'thick' : arrow.includes('.') ? 'dotted' : 'solid');
 
+/** `n1("")` is an error in mermaid, and the drawing with it */
+const NO_WORDS = '" "';
+const hueCode = (hue?: number) => (hue === undefined ? '' : ` c${hue}`);
+const BOX_AT = /^%%\s*eve:box\s+(\S+)(?:\s+c(\d+))?\s+(-?\d+),(-?\d+)(?:\s+(\d+),(\d+))?$/;
+const PEN = /^%%\s*eve:pen(?:\s+c(\d+))?((?:\s+-?\d+,-?\d+)+)$/;
+
 function flowCode(d: Flowchart) {
   const lines = [...(d.preamble ?? []), `flowchart ${d.dir}`];
   const shapeOf = (n: FlowNode) => (n.raw && n.raw.as === n.shape ? [n.raw.open, n.raw.close] : SHAPES[n.shape]);
-  const nodeLine = (n: FlowNode, pad: string) => { const [a, b] = shapeOf(n); return `${pad}${n.id}${a}${brQuoted(n.label)}${b}${n.mermaidClass ? `:::${n.mermaidClass}` : ''}`; };
+  const free = freeOf(d), pins = pinnedOf(d);
+  const put = (n: FlowNode) => { const s = free?.boxes[n.id]; return s ? [`  %% eve:box ${n.id}${hueCode(s.hue)} ${s.x},${s.y}${s.w === undefined ? '' : ` ${s.w},${s.h}`}`] : []; };
+  const nodeLine = (n: FlowNode, pad: string) => {
+    const [a, b] = shapeOf(n), cls = n.shape === 'text' ? TEXT_CLASS : n.mermaidClass;
+    return `${pad}${n.id}${a}${n.label.trim() ? brQuoted(n.label) : NO_WORDS}${b}${cls ? `:::${cls}` : ''}`;
+  };
   const lanes = d.lanes ?? [];
   for (const l of lanes) {
     lines.push(`  subgraph ${l.id}[${quoted(l.label)}]`, `    direction ${d.dir}`);
     for (const n of d.nodes) if (n.lane === l.id) lines.push(nodeLine(n, '    '));
     lines.push('  end');
   }
-  for (const n of d.nodes) if (!lanes.some((l) => l.id === n.lane)) lines.push(nodeLine(n, '  '));
+  for (const n of d.nodes) if (!lanes.some((l) => l.id === n.lane)) lines.push(nodeLine(n, '  '), ...put(n));
   const ids = new Set(d.nodes.map((n) => n.id));
   // a moving line needs an id to be told so by: e1, e2… in order, past any box's id
   const moving: string[] = [];
@@ -231,8 +254,10 @@ function flowCode(d: Flowchart) {
   const steps = [...new Set(d.nodes.flatMap((n) => (n.presentStep ? [n.presentStep] : [])))].sort((a, b) => a - b);
   for (const k of steps) lines.push(`  class ${d.nodes.filter((n) => n.presentStep === k).map((n) => n.id).join(',')} step${k}`);
   for (const x of d.keptLines ?? []) lines.push(`  ${x}`);
-  const pinned = d.nodes.flatMap((n) => { const p = d.at?.pins[n.id]; return p ? [`${n.id}=${p.join(',')}`] : []; });
-  if (d.at && pinned.length) lines.push(`  %% eve:at ${d.at.as} ${pinned.join(' ')}`);
+  if (d.nodes.some((n) => n.shape === 'text') && !d.keptLines?.includes(TEXT_CLASS_DEF)) lines.push(`  ${TEXT_CLASS_DEF}`);
+  const pinned = d.nodes.flatMap((n) => { const p = pins?.pins[n.id]; return p ? [`${n.id}=${p.join(',')}`] : []; });
+  if (pins && pinned.length) lines.push(`  %% eve:at ${pins.as} ${pinned.join(' ')}`);
+  for (const { pts, hue } of free?.ink ?? []) lines.push(`  %% eve:pen${hueCode(hue)} ${pts.map(([x, y], i) => (i ? `${x - pts[i - 1][0]},${y - pts[i - 1][1]}` : `${x},${y}`)).join(' ')}`);
   return lines.join('\n');
 }
 
@@ -262,7 +287,7 @@ function readNode(s: string): { id: string; label?: string; shape?: Shape; raw?:
     const found = closes.map((c) => [c, rest.indexOf(c, q + 1)] as const).filter(([, at]) => at >= 0).sort((x, y) => x[1] - y[1])[0];
     if (!found) return null;
     const [close, end] = found;
-    const label = unlines(rest.slice(open.length, end));
+    const words = unlines(rest.slice(open.length, end)), label = words.trim() ? words : '';
     rest = rest.slice(end + close.length);
     return withClass({ id, label, shape, ...(keepRaw ? { raw: { open, close, as: shape } } : {}), rest });
   }
@@ -380,6 +405,8 @@ function flowRead(lines: string[], head: string, preamble: string[] = []): Flowc
     }
   }
   if (openLane || toLane) return null;
+  readText(d);
+  if (!d.lanes) readFree(d);
   for (const [id, on] of told) { const e = edgeIds.get(id); if (!e) return null; if (on) e.animate = true; else delete e.animate; }
   const styledStepClasses = new Set((d.keptLines ?? []).flatMap((x) => /^classDef\s+(?:[\w-]+\s*,\s*)*step([1-9]\d*)\b/.exec(x)?.[1] ?? []).map(Number));
   for (const [ids, k, line] of steps) {
@@ -389,6 +416,37 @@ function flowRead(lines: string[], head: string, preamble: string[] = []): Flowc
   }
   return d;
 }
+
+function readText(d: Flowchart) {
+  const defs = (d.keptLines ?? []).filter((x) => new RegExp(`^classDef\\s+(?:[\\w-]+\\s*,\\s*)*${TEXT_CLASS}\\b`).test(x));
+  if (!defs.length || defs.some((x) => x !== TEXT_CLASS_DEF)) return;
+  for (const n of d.nodes) if (n.mermaidClass === TEXT_CLASS && n.shape === 'box' && !n.raw) { n.shape = 'text'; delete n.mermaidClass; }
+  const kept = d.keptLines!.filter((x) => x !== TEXT_CLASS_DEF);
+  const said = d.nodes.some((n) => n.mermaidClass === TEXT_CLASS) || kept.some((x) => new RegExp(`^class\\s.*\\s${TEXT_CLASS}\\s*;?$`).test(x));
+  setKept(d, said ? [...kept, TEXT_CLASS_DEF] : kept);
+}
+
+/** the places written among a chart's kept lines, taken out of them */
+function readFree(d: Flowchart) {
+  const free: Free = { boxes: {}, ink: [] };
+  const numbers = (s: string) => s.trim().split(/\s+/).map((p) => p.split(',').map(Number) as Pt);
+  const tint = (c?: string) => (c === undefined ? {} : { hue: +c });
+  const kept = (d.keptLines ?? []).filter((line) => {
+    const box = BOX_AT.exec(line), pen = PEN.exec(line);
+    if (box) free.boxes[box[1]] = { ...tint(box[2]), x: +box[3], y: +box[4], ...(box[5] === undefined ? {} : { w: +box[5], h: +box[6] }) };
+    else if (pen) {
+      const [from, ...by] = numbers(pen[2]);
+      const pts = [from];
+      for (const [dx, dy] of by) { const [x, y] = pts[pts.length - 1]; pts.push([x + dx, y + dy]); }
+      free.ink.push({ ...tint(pen[1]), pts });
+    } else return true;
+    return false;
+  });
+  if (kept.length === (d.keptLines ?? []).length) return;
+  setKept(d, kept);
+  d.at = free;
+}
+function setKept(d: Flowchart, kept: string[]) { if (kept.length) d.keptLines = kept; else delete d.keptLines; }
 
 // ---- sequence ----
 // a participant's id as mermaid reads it: any letters (사용자->>앱), not a sign an arrow or a note's comma starts with
@@ -1022,7 +1080,7 @@ export function whyCode(code: string): { kind: string } | { line: string } | { o
 /** a chart with nothing left in it (its last box deleted): drawn, it was an empty grey card, and Done takes it away */
 export function isEmpty(d: Diagram): boolean {
   switch (d.kind) {
-    case 'flowchart': return !d.nodes.length;
+    case 'flowchart': return !d.nodes.length && !freeOf(d)?.ink.length;
     case 'sequence': return !d.people.length && !d.steps.length;
     case 'pie': return !d.slices.length;
     case 'mindmap': return !d.root.trim() && !d.items.length;

@@ -100,7 +100,7 @@ test('a drawing opened and left as it is writes nothing; Arrange pulls apart ste
   flushSync();
   await new Promise((r) => setTimeout(r, 400));
   expect(writes).toHaveLength(1);
-  const after = (fromCode(writes[0][0]) as import('./diagram').Flowchart).at!.pins;
+  const after = (fromCode(writes[0][0]) as import('./diagram').Flowchart & { at: import('./diagram').Pinned }).at.pins;
   expect(after.B[0]).toBe(after.C[0]);
   expect(after.C[1] - after.B[1]).toBeGreaterThan(60);
   expect(writes[0][1]).toBe(true);

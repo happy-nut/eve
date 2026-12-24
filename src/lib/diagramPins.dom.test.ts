@@ -2,8 +2,9 @@
 // anew from its lines, and one more line moved half the chart), and Arrange moves them only as far as it takes for
 // none to stand over another, each in its column and its order there.
 import { test, expect } from 'vitest';
-import { fromCode, toCode, type Flowchart } from './diagram';
+import { fromCode, toCode, type Flowchart, type Free, type Pinned } from './diagram';
 import { laneSvg, pinsOf } from './lanes';
+import { arranged, freed, freeLayout, freeSvg, settled } from './free';
 
 type Rect = { x: number; y: number; w: number; h: number };
 const rectOf = (r: Element): Rect => ({ x: +r.getAttribute('x')!, y: +r.getAttribute('y')!, w: +r.getAttribute('width')!, h: +r.getAttribute('height')! });
@@ -24,7 +25,7 @@ function overlapping(d: Flowchart) {
   return bs.flatMap(([p, a], i) => bs.slice(i + 1).filter(([, b]) => overlaps(a, b)).map(([q]) => `${p}×${q}`));
 }
 /** the chart pinned where it is drawn now, as the drawing keeps it before an edit */
-const pinned = (code: string) => { const d = fromCode(code) as Flowchart; d.at = pinsOf(d); return d; };
+const pinned = (code: string) => { const d = fromCode(code) as Flowchart & { at: Pinned }; d.at = pinsOf(d); return d; };
 /** the steps drawn elsewhere (by more than the half point a column's middle is kept to) */
 const moved = (before: Record<string, Rect>, after: Record<string, Rect>) =>
   Object.keys(before).filter((id) => after[id] && (Math.abs(after[id].x - before[id].x) > 0.51 || Math.abs(after[id].y - before[id].y) > 0.51));
@@ -112,3 +113,54 @@ test('Arrange moves a step a line leads to after the step it comes from, and lea
   loop.edges.push({ from: 'E', to: 'B', label: '', line: 'solid' });
   expect(moved(boxes(loop), boxes({ ...loop, at: pinsOf(loop, { tidy: true }) }))).toEqual([]);
 });
+
+// ---- drawn by hand: each box where it was put ----
+const handBoxes = (d: Flowchart) => Object.fromEntries(freeLayout(d).boxes);
+const touching = (bs: Record<string, Rect>) => Object.entries(bs).flatMap(([p, a], i, all) => all.slice(i + 1).filter(([, b]) => overlaps(a, b)).map(([q]) => `${p}×${q}`));
+
+for (const [name, code] of Object.entries(CHARTS).filter(([k]) => k !== 'lanes')) {
+  test(`${name}: taken out of its columns, no step moves, changes size or changes its tint`, () => {
+    const d = pinned(code), hand = freed(d);
+    expect(moved(boxes(d), handBoxes(hand))).toEqual([]);
+    const sizes = (bs: Record<string, Rect>) => Object.fromEntries(Object.entries(bs).map(([id, r]) => [id, [r.w, r.h]]));
+    expect(sizes(handBoxes(hand))).toEqual(sizes(boxes(d)));
+    const tints = (svg: string) => [...svg.matchAll(/class="node sl-\w+ (c\d+)" id="sl\d+(-flowchart-\w+)/g)].map((m) => m[1] + m[2]).sort();
+    expect(tints(freeSvg(freeLayout(hand)))).toEqual(tints(laneSvg(d)));
+    const back = fromCode(toCode(hand)) as Flowchart;
+    expect(back.at).toEqual(hand.at);
+    expect(settled(back)).toEqual(hand.at);
+  });
+
+  test(`${name}: by hand, steps and lines added move no other and stand over none`, () => {
+    const d = freed(pinned(code)), before = handBoxes(d);
+    for (const [k, from] of [[1, 'A'], [2, 'B'], [3, 'B'], [4, 'B']] as const) {
+      d.nodes = [...d.nodes, { id: `N${k}`, label: `New step ${k}`, shape: 'box' }];
+      d.edges = [...d.edges, { from, to: `N${k}`, label: k === 2 ? 'a long label on a new line' : '', line: 'solid' }];
+      d.at = settled(d) as Free;
+    }
+    d.nodes = [...d.nodes, { id: 'loose', label: 'Alone', shape: 'round' }];
+    d.at = settled(d) as Free;
+    expect(moved(before, handBoxes(d))).toEqual([]);
+    expect(touching(handBoxes(d))).toEqual([]);
+    expect(Object.keys(d.at.boxes)).toHaveLength(d.nodes.length);
+    d.nodes = d.nodes.filter((n) => n.id !== 'N1');
+    expect(Object.keys((settled(d) as Free).boxes)).not.toContain('N1');
+  });
+
+  test(`${name}: Arrange takes it back to its columns`, () => {
+    const d = pinned(code), hand = freed(d);
+    hand.at.boxes.B = { ...hand.at.boxes.B, x: 700, y: -300 };
+    expect(arranged(hand)).toEqual(d.at);
+  });
+
+  test(`${name}: Arrange leaves the pen's strokes and words no line touches where they are, the chart by hand with them`, () => {
+    const d = freed(pinned(code)), ink = [{ pts: [[5, 5], [90, 40]] as [number, number][] }];
+    d.nodes = [...d.nodes, { id: 'T', label: 'by the way', shape: 'text' }];
+    d.at = { boxes: { ...d.at.boxes, C: { ...d.at.boxes.C, x: 900 }, T: { x: 400, y: 300 } }, ink };
+    const at = arranged(d) as Free;
+    expect(at.ink).toEqual(ink);
+    expect(at.boxes.T).toEqual({ x: 400, y: 300 });
+    expect(moved(fromFirst(boxes(pinned(code)), 'A'), fromFirst(handBoxes({ ...d, at }), 'A'))).toEqual([]);
+    expect(arranged({ ...d, at })).toEqual(at);
+  });
+}

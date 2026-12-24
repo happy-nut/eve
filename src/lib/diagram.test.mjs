@@ -497,3 +497,72 @@ assert.match(laneSvg({ kind: 'flowchart', dir: 'LR', lanes: [{ id: 'A', label: '
   assert.equal(styled.nodes[0].presentStep, undefined);
   assert.match(toCode(styled), /class A step1/);
 }
+
+// a flowchart drawn by hand: where each box stands is a line of its own just after the box, the pen's strokes at the end
+{
+  const code = [
+    'flowchart LR',
+    '  n1(["Start"])', '  %% eve:box n1 c0 40,72 96,42',
+    '  n2{"Ready?"}', '  %% eve:box n2 c1 -220,-60 128,68',
+    '  n4(" ")', '  %% eve:box n4 196,190 180,96',
+    '  n5["ask Mina first"]:::text', '  %% eve:box n5 470,20',
+    '  n1 --> n2', '  n2 -.->|"no"| n4',
+    '  classDef text fill:none,stroke:none',
+    '  %% eve:pen c4 452,236 6,-7 -11,3',
+    '  %% eve:pen -10,-20 5,5',
+  ].join('\n');
+  const d = fromCode(code);
+  assert.deepEqual(d.at, {
+    boxes: { n1: { hue: 0, x: 40, y: 72, w: 96, h: 42 }, n2: { hue: 1, x: -220, y: -60, w: 128, h: 68 }, n4: { x: 196, y: 190, w: 180, h: 96 }, n5: { x: 470, y: 20 } },
+    ink: [{ hue: 4, pts: [[452, 236], [458, 229], [447, 232]] }, { pts: [[-10, -20], [-5, -15]] }],
+  });
+  assert.deepEqual(d.nodes.map((n) => [n.shape, n.label]), [['pill', 'Start'], ['diamond', 'Ready?'], ['round', ''], ['text', 'ask Mina first']]);
+  assert.equal(d.keptLines, undefined);
+  assert.equal(toCode(d), code, 'written back the same');
+
+  const twice = fromCode(code.replace('  %% eve:box n1 c0 40,72 96,42', '$&\n  %% eve:box n1 c0 300,9 96,42'));
+  assert.deepEqual(twice.at.boxes.n1, { hue: 0, x: 300, y: 9, w: 96, h: 42 }, 'two places for one box (two devices): the last');
+  assert.equal(toCode(twice), code.replace('40,72', '300,9'), '… and only that is written');
+
+  const broken = fromCode('flowchart LR\n  a["a"]\n  %% eve:box a 1,2\n  %% eve:box a here\n  %% eve:pen c1\n  %% eve:arrow i1 a 4,5');
+  assert.deepEqual(broken.at, { boxes: { a: { x: 1, y: 2 } }, ink: [] });
+  assert.deepEqual(broken.keptLines, ['%% eve:box a here', '%% eve:pen c1', '%% eve:arrow i1 a 4,5'], 'a line that does not read is kept as written');
+
+  const inLanes = 'flowchart LR\n  %% eve:box a 1,2\n  %% eve:pen 1,2 3,4\n  subgraph L1["Team"]\n    direction LR\n    a["a"]\n  end';
+  assert.equal(fromCode(inLanes).at, undefined, 'lanes have no places');
+  assert.deepEqual(fromCode(inLanes).keptLines, ['%% eve:box a 1,2', '%% eve:pen 1,2 3,4']);
+
+  const both = fromCode('flowchart LR\n  a["a"]\n  %% eve:box a 1,2\n  %% eve:at LR free a=0,1,2');
+  assert.deepEqual(both.at, { boxes: { a: { x: 1, y: 2 } }, ink: [] }, 'in columns and free at once: free');
+
+  const ink = 'flowchart LR\n  %% eve:pen 0,0 3,4';
+  assert.equal(toCode(fromCode(ink)), ink, 'strokes alone');
+  assert.equal(isEmpty(fromCode(ink)), false);
+  assert.equal(isEmpty({ kind: 'flowchart', dir: 'LR', nodes: [], edges: [], at: { boxes: {}, ink: [] } }), true);
+
+  const gone = { ...d, nodes: d.nodes.slice(1), edges: d.edges.slice(1) };
+  assert.doesNotMatch(toCode(gone), /n1/, 'a box deleted takes its place along');
+}
+
+// words without a box are a box with Eve's class, read so only by the very line Eve writes for it
+{
+  const own = 'flowchart LR\n  a["a"]:::text\n  classDef text fill:#f96';
+  assert.deepEqual(fromCode(own).nodes, [{ id: 'a', label: 'a', shape: 'box', mermaidClass: 'text' }], "someone's own class of that name stays theirs");
+  assert.equal(toCode(fromCode(own)), own);
+  const two = fromCode('flowchart LR\n  a["a"]:::text\n  classDef text fill:none,stroke:none\n  classDef text fill:none,stroke:none');
+  assert.equal(two.nodes[0].shape, 'text');
+  assert.equal(toCode(two), 'flowchart LR\n  a["a"]:::text\n  classDef text fill:none,stroke:none', 'the line once, however many devices wrote it');
+  const listed = 'flowchart LR\n  a["a"]:::text\n  b["b"]\n  classDef text fill:none,stroke:none\n  class b text';
+  assert.match(toCode(fromCode(listed)), /class b text/);
+  assert.equal(toCode(fromCode(listed)).match(/classDef text/g).length, 1, 'a class still used is still said');
+  two.nodes[0].shape = 'box';
+  assert.doesNotMatch(toCode(two), /text/, 'words given a box again: no class left');
+}
+
+// a box without words: `n("")` is an error in mermaid, and the whole drawing with it
+{
+  const blank = { kind: 'flowchart', dir: 'LR', nodes: [{ id: 'n1', label: '', shape: 'round' }], edges: [] };
+  assert.equal(toCode(blank), 'flowchart LR\n  n1(" ")');
+  assert.deepEqual(fromCode(toCode(blank)), blank);
+}
+console.log('drawn by hand ok');

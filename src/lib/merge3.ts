@@ -33,6 +33,9 @@ export function merge3(...versions: [base: string, ours: string, theirs: string]
   return lines && lines.join('\n');
 }
 
+/** where a drawing's boxes stand, on a line of Eve's own: two places for one are not two versions of a note */
+const isPlace = (line: string) => /^[>\s]*%% eve:(?:at|box) /.test(line);
+
 const MAX_TABLE_CELLS = 4_000_000;
 
 function merge(b: string[], o: string[], t: string[], line?: (b: string, o: string, t: string) => string | null): string[] | null {
@@ -53,7 +56,13 @@ function merge(b: string[], o: string[], t: string[], line?: (b: string, o: stri
     else if (same(oc.slice(0, bc.length), bc)) out.push(...tc, ...oc.slice(bc.length));
     else if (same(tc.slice(tc.length - bc.length), bc)) out.push(...tc.slice(0, tc.length - bc.length), ...oc);
     else if (same(oc.slice(oc.length - bc.length), bc)) out.push(...oc.slice(0, oc.length - bc.length), ...tc);
-    else return null;
+    else {
+      const [bw, ow, tw] = [bc, oc, tc].map((x) => x.filter((l) => !isPlace(l)));
+      if (bw.length === bc.length && ow.length === oc.length && tw.length === tc.length) return null;
+      const words = merge(bw, ow, tw, line);
+      if (!words) return null;
+      out.push(...words, ...(same(oc.filter(isPlace), bc.filter(isPlace)) ? tc : oc).filter(isPlace));
+    }
     if (s < b.length) out.push(b[s]);
     bi = s + 1; oi = oe + 1; ti = te + 1;
   }

@@ -3,8 +3,9 @@
 // part hidden (a line without its head, a box never back). Here seeded random charts are drawn and walked, and the
 // rules checked on each; a new kind of line or a new motion is added to `chart` / `turns`, a new rule to `wrong`.
 import { describe, expect, it, vi } from 'vitest';
-import type { Flowchart, FlowNode } from './diagram';
+import type { Flowchart, FlowNode, Free, Pt } from './diagram';
 import { laneSvg } from './lanes';
+import { freeLayout, freeSvg } from './free';
 import { DRAWING, drawIn, stepper } from './diagramMotion';
 import { chartHtml } from './charts';
 
@@ -34,6 +35,21 @@ function plainChart(r: () => number): Flowchart {
   delete d.lanes;
   for (const n of d.nodes) delete n.lane;
   return d;
+}
+
+/** one drawn by hand: boxes of any size anywhere, words without a box, strokes; in one of three they stand on others */
+function freeChart(r: () => number): Flowchart {
+  const d = plainChart(r), pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+  for (let k = Math.floor(r() * 8); k > 0; k--) d.nodes.push({ id: `m${k}`, label: r() < 0.2 ? '' : pick(WORDS), shape: r() < 0.2 ? 'text' : pick(SHAPES) });
+  for (let k = Math.floor(r() * 5); k > 0; k--) d.edges.push({ from: pick(d.nodes).id, to: pick(d.nodes).id, label: pick(LABELS), line: 'solid' });
+  const side = Math.sqrt(d.nodes.length) * 260, apart = r() < 0.33 ? -Infinity : 30, free: Free = { boxes: {}, ink: [] };
+  for (const n of d.nodes) for (let tries = 0; tries < 400; tries++) {
+    free.boxes[n.id] = { x: Math.floor(r() * side) - 200, y: Math.floor(r() * side) - 200, ...(r() < 0.5 ? { w: 60 + Math.floor(r() * 160), h: 40 + Math.floor(r() * 90) } : {}) };
+    const { boxes } = freeLayout({ ...d, nodes: d.nodes.filter((x) => free.boxes[x.id]), edges: [], at: free }), a = boxes.get(n.id)!;
+    if ([...boxes].every(([id, b]) => id === n.id || a.x + a.w + apart <= b.x || b.x + b.w + apart <= a.x || a.y + a.h + apart <= b.y || b.y + b.h + apart <= a.y)) break;
+  }
+  for (let k = Math.floor(r() * 3); k > 0; k--) free.ink.push({ pts: Array.from({ length: 1 + Math.floor(r() * 6) }, (): Pt => [Math.floor(r() * side * 1.4) - 300, Math.floor(r() * side * 1.4) - 300]) });
+  return { ...d, at: free };
 }
 
 const svgOf = (html: string) => {
@@ -69,8 +85,8 @@ const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x1, b.x1) - Math.ma
 function wrong(d: Flowchart, svg: SVGSVGElement): string[] {
   const out: string[] = [];
   if (/NaN|undefined/.test(svg.outerHTML)) out.push('NaN or undefined in the drawing');
-  const [, , W, H] = svg.getAttribute('viewBox')!.split(' ').map(Number);
-  const inside = (x: number, y: number) => x >= -0.5 && y >= -0.5 && x <= W + 0.5 && y <= H + 0.5;
+  const [X, Y, W, H] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+  const inside = (x: number, y: number) => x >= X - 0.5 && y >= Y - 0.5 && x <= X + W + 0.5 && y <= Y + H + 0.5;
   const boxes = new Map<string, Rect>();
   for (const g of svg.querySelectorAll('g.node')) boxes.set(/-flowchart-(.+)-0$/.exec(g.id)![1], boxRect(g));
   if (boxes.size !== d.nodes.length) out.push(`${boxes.size} boxes drawn of ${d.nodes.length}`);
@@ -84,7 +100,7 @@ function wrong(d: Flowchart, svg: SVGSVGElement): string[] {
     for (const [x, y] of pts) if (!inside(x, y)) { out.push(`line ${e.from}→${e.to} at ${x},${y} past the edge`); break; }
     // through no box but its own two (its own it may leave and enter, and a loop sits on its one)
     for (const [id, b] of boxes) {
-      if (id === e.from || id === e.to) continue;
+      if (id === e.from || id === e.to || overlap(b, boxes.get(e.from)!) || overlap(b, boxes.get(e.to)!)) continue;
       for (let k = 1; k < pts.length; k++) if (crosses(pts[k - 1], pts[k], shrink(b, 1))) { out.push(`line ${e.from}→${e.to} through box ${id}`); break; }
     }
   });
@@ -178,6 +194,34 @@ describe('a flowchart without lanes is drawn whole, and a line drawn in moves on
     expect(chartHtml('flowchart TD\n  A[Start] --o B[End]')).toBeNull();
     expect(chartHtml('flowchart TD\n  A[/Start/] --> B[End]')).toBeNull();
     expect(chartHtml('flowchart RL\n  A[Start] --> B[End]')).toBeNull();
+  });
+});
+
+/** how much of one line runs along the other (28: they leave and enter their boxes at one spot) */
+function alongside(a: [number, number][], b: [number, number][]): number {
+  let n = 0;
+  for (let i = 1; i < a.length; i++) for (let j = 1; j < b.length; j++) for (const [u, v] of [[0, 1], [1, 0]]) {
+    if (Math.abs(a[i][v] - a[i - 1][v]) > 0.01 || Math.abs(b[j][v] - b[j - 1][v]) > 0.01 || Math.abs(a[i][v] - b[j][v]) > 1) continue;
+    n += Math.max(0, Math.min(Math.max(a[i][u], a[i - 1][u]), Math.max(b[j][u], b[j - 1][u])) - Math.max(Math.min(a[i][u], a[i - 1][u]), Math.min(b[j][u], b[j - 1][u])));
+  }
+  return n;
+}
+describe('a chart drawn by hand is drawn whole', () => {
+  it('random charts, boxes anywhere: inside the drawing, no line through another box, no label over one, there and back two lines', () => {
+    const fails: string[] = [];
+    for (let seed = 1; seed <= 400; seed++) {
+      const d = freeChart(rng(seed)), svg = svgOf(freeSvg(freeLayout(d))), bad = wrong(d, svg);
+      const [X, Y, W, H] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+      const ink = [...svg.querySelectorAll('.sl-ink')];
+      if (ink.length !== (d.at as Free).ink.length) bad.push(`${ink.length} strokes drawn`);
+      for (const p of ink) for (const [x, y] of corners(p)) if (!p.getAttribute('d')!.includes('l0,0') && (x < X || y < Y || x > X + W || y > Y + H)) bad.push(`a stroke at ${x},${y} past the edge`);
+      const lines = [...svg.querySelectorAll('path.flowchart-link')].map(corners);
+      d.edges.forEach((e, i) => d.edges.slice(0, i).forEach((f, j) => {
+        if ([e.from, e.to].sort().join() === [f.from, f.to].sort().join() && alongside(lines[i], lines[j]) > 28) bad.push(`${e.from}→${e.to} along ${f.from}→${f.to} for ${alongside(lines[i], lines[j])}`);
+      }));
+      if (bad.length) fails.push(`seed ${seed} (${d.dir}): ${bad.join('; ')}`);
+    }
+    expect(fails.slice(0, 15)).toEqual([]);
   });
 });
 

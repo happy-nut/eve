@@ -9,10 +9,11 @@
   import { renderMermaid, themeKey } from './lib/mermaid';
   import { foldSeq, foldable, markFolds, type SeqBlock } from './lib/seqFold';
   import { spreadLabels } from './lib/edgeLabels';
-  import { mermaidBoxOf, pinsOf } from './lib/lanes';
-  import { lanesCanDraw } from './lib/charts';
+  import { mermaidBoxOf } from './lib/lanes';
+  import { arranged, settled } from './lib/free';
+  import { drawer } from './lib/charts';
   import { drawIn, flow as flowLines, focus, play, timeline } from './lib/diagramMotion';
-  import { across, fromCode, isEmpty, toCode, whyCode, type Diagram, type Flowchart } from './lib/diagram';
+  import { across, freeOf, fromCode, isEmpty, toCode, whyCode, type Diagram, type Flowchart } from './lib/diagram';
   import FlowEditor from './FlowEditor.svelte';
   import { scrollHint } from './lib/scrollHint';
   import DiagramForm from './DiagramForm.svelte';
@@ -36,20 +37,20 @@
 
   let root: HTMLDivElement, canvas = $state<HTMLDivElement | null>(null);
   const initial = untrack(() => ({ code, start }));
-  // a flowchart Eve draws keeps its steps where they are drawn: read without pins, it is pinned where it stands, and a
-  // step added is pinned where it is put
-  const pinnable = (x: Diagram | null): x is Flowchart => x?.kind === 'flowchart' && lanesCanDraw(x);
-  const pinned = (x: Diagram | null) => { if (pinnable(x)) x.at = pinsOf(x); return x; };
-  let d = $state<Diagram | null>(pinned(fromCode(initial.code)));
+  // a flowchart Eve draws keeps its steps where they are drawn: read without places, it is kept where it stands, and a
+  // step added where it is put
+  const evesOwn = (x: Diagram | null): x is Flowchart => x?.kind === 'flowchart' && drawer(x) !== 'mermaid';
+  const kept = (x: Diagram | null) => { if (evesOwn(x)) x.at = settled(x); return x; };
+  let d = $state<Diagram | null>(kept(fromCode(initial.code)));
   let active = $state(initial.start && !!fromCode(initial.code));
-  const mine = $derived(d ? toCode(pinnable(d) ? { ...d, at: pinsOf(d) } : d) : null);
+  const mine = $derived(d ? toCode(evesOwn(d) ? { ...d, at: settled(d) } : d) : null);
   let edited = $state(false);
   const writeBack = new WriteBack(untrack(() => mine), (c, startsChange) => onCode(c, startsChange), () => code);
   let typedNow: Element | null = null;
   $effect(() => {
     const c = mine;
     untrack(() => {
-      if (writeBack.drawn(c, typedNow)) { edited = true; pinned(d); }
+      if (writeBack.drawn(c, typedNow)) { edited = true; kept(d); }
       typedNow = null;
     });
   });
@@ -63,7 +64,7 @@
     const c = code;
     untrack(() => writeBack.arrived(c, () => {
       edited = false;
-      d = pinned(fromCode(c));
+      d = kept(fromCode(c));
       if (!d) active = false;
       return d ? toCode(d) : null;
     }));
@@ -289,14 +290,18 @@
   const why = $derived(codeShown && !d && !error ? whyCode(code) : null);
   const flow = $derived(active && d?.kind === 'flowchart' ? d : null);
   function addItems(): MenuItem[] {
-    if (flow) return [{ label: 'Box', run: () => flowEd?.addBox() }, { label: 'Lane', run: () => flowEd?.addLane() }];
+    if (flow) return [{ label: 'Box', run: () => flowEd?.addBox() }, { label: 'Lane', hide: !!freeOf(flow), run: () => flowEd?.addLane() }];
     if (chart) return adders(chart).map((a) => ({ label: a.label.replace(/^\+ /, ''), run: () => chartEd?.open(a.run()) }));
     return [];
+  }
+  function turn(f: Flowchart, dir: 'LR' | 'TD') {
+    if (freeOf(f)) f.at = arranged({ ...f, dir });
+    f.dir = dir;
   }
   function moreItems(): MenuItem[] {
     const f = flow, c = chart;
     return [
-      ...(f ? [{ label: 'Across', checked: across(f), run: () => { f.dir = 'LR'; } }, { label: 'Down', checked: !across(f), run: () => { f.dir = 'TD'; } }] : []),
+      ...(f ? [{ label: 'Across', checked: across(f), run: () => turn(f, 'LR') }, { label: 'Down', checked: !across(f), run: () => turn(f, 'TD') }] : []),
       ...(c ? toggles(c).map((t) => ({ label: t.label, checked: t.on, run: () => (chartEd ? chartEd.kept(() => t.set(!t.on)) : t.set(!t.on)) })) : []),
       ...(c ? [{ label: 'List', checked: rows, run: () => { rows = !rows; } }] : []),
       { label: 'Edit code', sep: true, run: () => { active = false; onCodeEdit(); } },
@@ -456,10 +461,10 @@
             <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
           </button>
         {/if}
-        {#if flow && pinnable(flow)}
+        {#if flow && evesOwn(flow)}
           {@const f = flow}
           <button type="button" tabindex={dockTab} style="--i: 1" aria-label="Arrange" data-tip="Arrange: no step over another, each moved the least it can"
-            onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); f.at = pinsOf(f, { tidy: true }); }}>
+            onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); f.at = arranged(f); }}>
             <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2" /><rect x="9" y="9" width="4.5" height="4.5" rx="1.2" /></svg>
           </button>
         {/if}

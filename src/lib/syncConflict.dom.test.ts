@@ -73,6 +73,22 @@ test('the same line made into two different things: one stays the note, the othe
   expect(copy.body.split('\n')[0]).toMatch(/Budget.*conflict/i);
 });
 
+const drawn = (one: string, two: string) => `# Drawn\n\n\`\`\`mermaid\nflowchart LR\n  n1("a")\n  %% eve:box n1 c0 ${one} 96,42\n  n2("b")\n  %% eve:box n2 c1 ${two} 96,42\n  n1 --> n2\n\`\`\``;
+test("a drawing's boxes moved on two devices: two neighbours, both moved; the same box, one of its places, no copy of the note", async () => {
+  const id = made(drawn('0,0', '200,0'));
+  expect(await sync.now()).toBe(true);
+  await otherWrites(id, drawn('0,0', '300,80'));
+  notes.update(id, drawn('10,90', '200,0'));
+  expect(await sync.now()).toBe(true);
+  expect(bodyOf(id)).toBe(drawn('10,90', '300,80'));
+  await otherWrites(id, drawn('-40,-50', '300,80'));
+  notes.update(id, drawn('70,70', '300,80'));
+  expect(await sync.now()).toBe(true);
+  expect(bodyOf(id)).toBe(drawn('70,70', '300,80'));
+  expect((await remote(id)).body).toBe(bodyOf(id));
+  expect(notes.all.filter((n) => !n.deleted && n.body.includes('# Drawn'))).toHaveLength(1);
+});
+
 test('a page renamed on the other device: links to it here, in notes that device has not seen, follow the new name', async () => {
   const page = made('# Recipes\n\npasta');
   expect(await sync.now()).toBe(true);

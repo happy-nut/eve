@@ -396,8 +396,8 @@ export const CodeBlock = CodeBlockBase.extend({
       markdown: {
         // the fence one backtick longer than any run of backticks in the code (fenceFor)
         serialize(state: any, node: any) {
-          // (where a flowchart's steps were drawn is Eve's own, left out of a copy for another app)
-          const code: string = state.options.copying && node.attrs.language === 'mermaid' ? node.textContent.replace(/\n[ \t]*%% eve:at .*$/gm, '') : node.textContent;
+          // (where a flowchart's steps stand, and the pen's strokes on it, are Eve's own, left out of a copy for another app)
+          const code: string = state.options.copying && node.attrs.language === 'mermaid' ? node.textContent.replace(/\n[ \t]*%% eve:\w+ .*$/gm, '') : node.textContent;
           const fence = fenceFor(code);
           state.write(fence + (node.attrs.language || '') + (node.attrs.info ? ` ${node.attrs.info}` : '') + '\n');
           state.text(code, false);

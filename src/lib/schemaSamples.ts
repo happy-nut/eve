@@ -13,6 +13,8 @@ export const SAMPLES: Record<string, string> = {
   'coloured highlight': 'plain ==yellow== and <mark style="background-color: #c9f2d4">mint</mark> and **<mark style="background-color: #e5d8ff">lilac bold</mark>**',
   'code': '```js\nlet a = 1\n```',
   'flowchart with its steps pinned': '```mermaid\nflowchart TD\n  A[Start] --> B[Done]\n  %% eve:at TD free A=0,56,41 B=1,56,123\n```',
+  'flowchart drawn freely': '```mermaid\nflowchart LR\n  n1(["Start"])\n  %% eve:box n1 c0 40,72 96,42\n  n2{"Ready?"}\n  %% eve:box n2 c1 -220,60 128,68\n  n4(" ")\n  %% eve:box n4 196,190 180,96\n  n5["ask Mina first"]:::text\n  %% eve:box n5 470,20\n  n1 --> n2\n  n2 -.->|"no"| n4\n  classDef text fill:none,stroke:none\n  %% eve:pen c4 452,236 6,-7 11,-3 9,5\n```',
+  'ink alone': '```mermaid\nflowchart LR\n  %% eve:pen 10,10 6,-7 11,-3\n```',
   'lists': '- a\n- b\n\n1. one\n2. two\n\n- [ ] todo\n- [x] done',
   'quote': '> quote',
   'toggle': '<details open>\n<summary>T</summary>\n\nbody\n\n</details>',
