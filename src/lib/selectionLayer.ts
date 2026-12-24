@@ -14,6 +14,9 @@ import type { EditorView } from '@tiptap/pm/view';
  * alone: each selected piece of text gets a rectangle exactly its size on the layer, blended over the page so the
  * text stays readable on any background. Pictures and cards are marked by paintSelection (editor.ts), which only
  * sets a class; an empty line is left as it is (it holds nothing to select).
+ *
+ * The layer lies under the text, so a highlighter's pen, the one ground in a note that lets nothing through, would
+ * hide it: the pieces on a pen go on a second layer over the text, multiplied into it so the letters keep their ink.
  */
 export const SelectionLayer = Extension.create({
   name: 'selectionLayer',
@@ -22,11 +25,13 @@ export const SelectionLayer = Extension.create({
 
 class Layer {
   private el = document.createElement('div');
+  private over = document.createElement('div');
   private frame = 0;
   constructor(private view: EditorView) {
     this.el.className = 'sel-layer';
-    this.el.setAttribute('aria-hidden', 'true');
-    view.dom.after(this.el);
+    this.over.className = 'sel-layer over';
+    for (const l of [this.el, this.over]) l.setAttribute('aria-hidden', 'true');
+    view.dom.after(this.el, this.over);
     document.addEventListener('selectionchange', this.schedule);
     window.addEventListener('resize', this.schedule);
     document.addEventListener('scroll', this.schedule, true);
@@ -59,6 +64,7 @@ class Layer {
     this.resized?.disconnect();
     document.fonts?.removeEventListener('loadingdone', this.schedule);
     this.el.remove();
+    this.over.remove();
   }
   private schedule = () => {
     cancelAnimationFrame(this.frame);
@@ -67,7 +73,7 @@ class Layer {
   private draw() {
     const { view, el } = this;
     const sel = view.state.selection;
-    const boxes: DOMRect[] = [];
+    const boxes: DOMRect[] = [], onPen: DOMRect[] = [];
     let firstRange: Range | undefined;
     const clips = new Map<Element, DOMRect | null>();
     const cells = sel instanceof CellSelection;
@@ -80,9 +86,10 @@ class Layer {
         try { range.setStart(a.node, a.offset); range.setEnd(b.node, b.offset); } catch { return false; }
         const clip = clipOf(a.node, view.dom, clips);
         firstRange ??= range;
+        const into = a.node.parentElement?.closest('mark') ? onPen : boxes;
         for (const r of range.getClientRects()) {
           const c = clip ? intersect(r, clip) : r;
-          if (c && c.width > 0.5 && c.height > 0) boxes.push(c);
+          if (c && c.width > 0.5 && c.height > 0) into.push(c);
         }
         return false;
       });
@@ -91,14 +98,16 @@ class Layer {
     const host = op?.getBoundingClientRect() ?? new DOMRect();
     const dx = (op?.scrollLeft ?? 0) - host.left - (op?.clientLeft ?? 0), dy = (op?.scrollTop ?? 0) - host.top - (op?.clientTop ?? 0);
     const at = firstRange && [...firstRange.getClientRects()].find((b) => b.width > 0.5);
-    this.first = boxes.length && at ? { range: firstRange!, top: at.top, left: at.left } : null;
+    this.first = boxes.length + onPen.length && at ? { range: firstRange!, top: at.top, left: at.left } : null;
     if (this.first && !this.timer) this.timer = setInterval(this.watch, 300);
     if (!this.first && this.timer) { clearInterval(this.timer); this.timer = 0; }
-    el.replaceChildren(...boxes.map((r) => {
+    const drawn = (r: DOMRect) => {
       const d = document.createElement('div');
       d.style.cssText = `left:${r.left + dx}px;top:${r.top + dy}px;width:${r.width}px;height:${r.height}px`;
       return d;
-    }));
+    };
+    el.replaceChildren(...boxes.map(drawn));
+    this.over.replaceChildren(...onPen.map(drawn));
   }
 }
 

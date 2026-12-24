@@ -16,6 +16,7 @@
   --on-accent: light-dark(#fff, #0b0c10);
   --accent-soft: light-dark(rgba(27, 147, 242, 0.22), rgba(63, 193, 255, 0.28));
   --sel: light-dark(#b3d7ff, #2c5c7d);
+  --sel-on-pen: #a9ccff;
   --glow: 0 0 14px light-dark(transparent, rgba(63, 193, 255, 0.35));
   --code-bg: light-dark(rgba(17, 19, 24, 0.05), rgba(255, 255, 255, 0.07));
   --code-solid: light-dark(#ffffff, #0e1016);
@@ -615,6 +616,8 @@ html.mobile .tiptap .code-block.mermaid:not(.mermaid-error) .dblock:not(.full) .
 .card-page:has(.dblock.full) { transform: none !important; translate: none !important; }
 .sel-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: var(--z-under); }
 .sel-layer > div { position: absolute; background: var(--sel); }
+.sel-layer.over { z-index: auto; }
+.sel-layer.over > div { background: var(--sel-on-pen); mix-blend-mode: multiply; }
 .ProseMirror:not(.ProseMirror-focused) ~ .sel-layer > div { opacity: 0.45; }
 @media print { .sel-layer { display: none; } }
 .tiptap .pm-sel { background: var(--sel); }
