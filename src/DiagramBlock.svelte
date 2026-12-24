@@ -413,8 +413,10 @@
     canvas.scrollLeft = x * r - px;
     canvas.scrollTop = y * r - py;
   }
-  /** a trackpad's pinch (a wheel with ctrlKey) zooms; scrolling pans, as the canvas scrolls */
+  /** a trackpad's pinch (a wheel with ctrlKey) zooms; scrolling pans, as the canvas scrolls, by hand while the sheet drawn
+   *  on is over it */
   function onWheel(e: WheelEvent) {
+    if (tool && canvas && !e.ctrlKey) { canvas.scrollLeft += e.deltaX; if (full) canvas.scrollTop += e.deltaY; }
     if (!full || !e.ctrlKey || !canvas) return;
     e.preventDefault();
     const r = canvas.getBoundingClientRect();
@@ -439,15 +441,17 @@
     followPointer({ move, up });
   }
   function pinchZoom(el: HTMLElement) {
-    let d0 = 0;
+    let d0 = 0, was = { x: 0, y: 0 };
+    const between = (t: TouchList) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
     const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    const start = (e: TouchEvent) => { if (full && e.touches.length === 2) d0 = dist(e.touches); };
+    const start = (e: TouchEvent) => { if (full && e.touches.length === 2) { d0 = dist(e.touches); was = between(e.touches); } };
     const move = (e: TouchEvent) => {
-      if (!full || e.touches.length !== 2 || !d0) return;
+      if (!full || e.touches.length !== 2 || !d0 || !canvas) return;
       e.preventDefault();
-      const d = dist(e.touches), r = el.getBoundingClientRect();
-      zoomBy(d / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
-      d0 = d;
+      const d = dist(e.touches), at = between(e.touches), r = canvas.getBoundingClientRect();
+      if (tool) { canvas.scrollLeft += was.x - at.x; canvas.scrollTop += was.y - at.y; }
+      zoomBy(d / d0, at.x - r.left, at.y - r.top);
+      d0 = d; was = at;
     };
     const end = (e: TouchEvent) => { if (e.touches.length < 2) d0 = 0; };
     el.addEventListener('touchstart', start, { passive: true });
@@ -459,9 +463,9 @@
 
 <div class="dblock" class:active class:full bind:this={root} onkeydown={onKey} oncontextmenu={menu}
   oninputcapture={typedIn} onkeydowncapture={keyIn} onpointerdowncapture={stopTyping} onfocusoutcapture={stopTyping} role={full ? 'dialog' : 'group'} aria-modal={full ? 'true' : undefined} aria-label={full ? 'Diagram' : undefined}>
-  <div class="pic">
+  <div class="pic" onwheel={onWheel} {@attach pinchZoom}>
   <div class="mermaid-view diagram-canvas" class:error={!!error} bind:this={canvas} role="button" aria-label="Edit diagram" tabindex={opensFromKeys ? 0 : -1}
-    onclick={open} onkeydown={openFromKeys} onwheel={onWheel} onpointerdown={onPanDown} {@attach scrollHint} {@attach pinchZoom}>
+    onclick={open} onkeydown={openFromKeys} onpointerdown={onPanDown} {@attach scrollHint}>
     {#if error}{error}{:else}{@html svg}{/if}
   </div>
   {#if chips.length}

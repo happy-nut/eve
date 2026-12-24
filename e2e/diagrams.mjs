@@ -1,5 +1,6 @@
 // Diagrams edited in the note itself (DiagramBlock.svelte): `/flowchart` puts one in and opens it; a box is typed in
-// where it is drawn, its + adds a step or, dragged onto another box, joins them (the box itself dragged too); a line's bar styles it; a click
+// where it is drawn, its + adds a step or, dragged onto another box, joins them; a box dragged is moved, its corner resizes
+// it, words, a pen and an eraser draw on it, by a mouse and by fingers; a line's bar styles it; a click
 // elsewhere is done, and the note keeps mermaid code; ⌘Z undoes into the drawing. A pie's parts are rows under it.
 // A diagram written by hand with more than these show opens as its code. ⤢ puts the block on the whole screen, where
 // it zooms, pans and is edited as in the note.
@@ -23,6 +24,7 @@ async function open(body) {
 }
 const md = (page) => page.evaluate(() => window.__editor.storage.markdown.getMarkdown());
 const settle = (page) => page.waitForTimeout(700); // drawn, and written into the note
+const noted = (page, re) => page.waitForFunction(([source, flags]) => new RegExp(source, flags).test(window.__editor.storage.markdown.getMarkdown()), [re.source, re.flags]);
 async function slash(page, item) {
   await page.locator('.tiptap > p').last().click();
   await page.keyboard.press('End');
@@ -452,6 +454,166 @@ try {
   console.log('ok   a line: ⌫ deletes it, not the note; a step put in it; deleted, the line rejoins');
   await page.close();
   await page.close();
+
+  // ---- drawn on freely: a corner dragged, words put in (in 한글, by an input method), a pen, an eraser, several moved ----
+  {
+    const FREE = '# Free\n\nAbove.\n\n```mermaid\nflowchart LR\n  n1("One") --> n2("Two")\n```\n';
+    page = await open(FREE);
+    await page.waitForSelector('.tiptap svg.lanes');
+    const box = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return { ...b, mx: b.x + b.width / 2, my: b.y + b.height / 2 }; };
+    const drag = async (from, ...way) => { await page.mouse.move(...from); await page.mouse.down(); for (const p of way) await page.mouse.move(...p, { steps: 6 }); await page.mouse.up(); };
+    const tool = (label) => page.locator(`.tiptap .dblock.active .dock button[aria-label="${label}"]`).click();
+    const code = () => md(page).then((t) => t.slice(t.indexOf('```mermaid')));
+    at = await boxAt(page, 'Two');
+    await page.mouse.click(at.x, at.y);
+    await page.waitForSelector('.layer .corner.se');
+
+    const [one, two] = [await box('.tiptap g.node:has-text("One")'), await box('.tiptap g.node:has-text("Two")')], se = await box('.layer .corner.se');
+    await drag([se.mx, se.my], [se.mx + 60, se.my + 40]);
+    await noted(page, /%% eve:box n2 c1 \d+,\d+ \d+,\d+/);
+    const [beside, wide] = [await box('.tiptap g.node:has-text("One")'), await box('.tiptap g.node:has-text("Two")')];
+    assert.ok(Math.abs(wide.x - beside.x - (two.x - one.x)) < 1.5 && Math.abs(wide.y - beside.y - (two.y - one.y)) < 1.5, 'the corner across from it stays');
+    assert.ok(Math.abs(wide.width - two.width - 60) < 2 && Math.abs(wide.height - two.height - 40) < 2, 'and the box is larger by as much as it was dragged');
+
+    await dockMenu(page, 'Add', 'Text');
+    await page.waitForSelector('.layer input.rename');
+    const before = await code();
+    const ime = await page.context().newCDPSession(page);
+    for (const text of ['ㅎ', '하', '한']) await ime.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await ime.send('Input.insertText', { text: '한' });
+    for (const text of ['ㄱ', '그', '글']) await ime.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await ime.send('Input.insertText', { text: '글' });
+    assert.equal(await page.locator('.layer input.rename').inputValue(), '한글', 'the syllables come in whole');
+    await page.keyboard.press('Enter');
+    await noted(page, /n3\["한글"\]:::text/);
+    await tool('Undo');
+    await page.waitForFunction((was) => window.__editor.storage.markdown.getMarkdown().endsWith(was), before);
+    await tool('Redo');
+    await noted(page, /n3\["한글"\]:::text/);
+
+    await tool('Draw');
+    const sheet = await box('.layer .sheet');
+    const stroke = [[sheet.x + 30, sheet.y + sheet.height - 60], [sheet.x + 60, sheet.y + sheet.height - 20], [sheet.x + 120, sheet.y + sheet.height - 70]];
+    await page.mouse.move(...stroke[0]);
+    await page.mouse.down();
+    for (const p of stroke.slice(1)) await page.mouse.move(...p, { steps: 6 });
+    await page.waitForSelector('.tiptap path.sl-ink');
+    assert.doesNotMatch(await code(), /eve:pen/, 'a stroke is in the note once the pen is lifted');
+    await page.mouse.up();
+    await noted(page, /%% eve:pen -?\d+,-?\d+ 30,40 60,-50\n/);
+    const ink = await box('.tiptap path.sl-ink');
+    assert.ok(Math.abs(ink.x - stroke[0][0]) < 3 && Math.abs(ink.y - stroke[2][1]) < 3, 'the stroke stays where it was drawn');
+
+    await tool('Eraser');
+    await page.mouse.move(stroke[1][0], stroke[1][1] - 20);
+    await page.mouse.down();
+    await page.mouse.move(stroke[1][0], stroke[1][1] + 10, { steps: 4 });
+    await page.waitForSelector('.tiptap path.sl-ink.going');
+    await page.mouse.up();
+    await page.waitForFunction(() => !/eve:pen/.test(window.__editor.storage.markdown.getMarkdown()));
+    await tool('Undo');
+    await noted(page, /%% eve:pen/);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.layer .sheet') && !!document.querySelector('.dblock.active'));
+
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.waitForFunction(() => document.querySelectorAll('.layer .ring.hold').length === 4);
+    const was = await Promise.all(['One', 'Two', '한글'].map((n) => boxAt(page, n))), wrote = await code();
+    await drag([was[0].x, was[0].y], [was[0].x + 25, was[0].y + 30]);
+    await page.waitForFunction((t) => !window.__editor.storage.markdown.getMarkdown().endsWith(t), wrote);
+    const places = (t) => [...t.matchAll(/%% eve:(?:box \w+(?: c\d+)?|pen) (-?\d+),(-?\d+)/g)].map((m) => [+m[1], +m[2]]);
+    const [p0, p1] = [places(wrote), places(await code())], by = [p1[0][0] - p0[0][0], p1[0][1] - p0[0][1]];
+    assert.equal(p1.length, 4);
+    assert.ok(by[0] || by[1]);
+    p1.forEach((p, i) => assert.deepEqual([p[0] - p0[i][0], p[1] - p0[i][1]], by, 'all of it moved as far'));
+
+    // on the whole screen, the sheet drawn on lets a trackpad through: a pinch zooms, two fingers scroll
+    await page.keyboard.press('Escape');
+    await page.locator('.tiptap .mermaid-expand').click();
+    await page.waitForSelector('.dblock.full');
+    await tool('Draw');
+    const full = await box('.dblock.full .layer .sheet'), pct = () => page.locator('.zoombar .pct').textContent().then(parseFloat), z0 = await pct();
+    await page.mouse.move(full.mx, full.my);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await page.waitForFunction((z) => parseFloat(document.querySelector('.zoombar .pct').textContent) > z * 1.5, z0);
+    const left = await page.locator('.dblock.full .mermaid-view').evaluate((c) => c.scrollLeft);
+    await page.mouse.wheel(120, 0);
+    await page.waitForFunction((x) => document.querySelector('.dblock.full .mermaid-view').scrollLeft > x + 50, left);
+
+    // what is written is mermaid: another app's mermaid draws its boxes and lines, in its own places
+    await page.addScriptTag({ path: 'node_modules/mermaid/dist/mermaid.min.js' });
+    const theirs = await page.evaluate(async (text) => {
+      const src = text.replace(/^[^\n]*\n/, '').replace(/\n```[\s\S]*$/, '');
+      const { svg } = await window.mermaid.render('theirs', src);
+      const d = new DOMParser().parseFromString(svg, 'text/html');
+      return { boxes: [...d.querySelectorAll('g.node')].map((g) => g.textContent.trim()).sort(), lines: d.querySelectorAll('path.flowchart-link').length };
+    }, await code());
+    assert.deepEqual(theirs, { boxes: ['One', 'Two', '한글'].sort(), lines: 1 }, 'mermaid itself draws the block');
+    console.log('ok   drawn on freely: a corner, words, the pen, the eraser, several moved; mermaid itself draws the block');
+    await page.close();
+  }
+
+  // ---- a phone, by fingers: the picked box moved and resized, the pen, a second finger, two fingers on the whole screen ----
+  {
+    const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36' });
+    page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => { localStorage.clear(); localStorage.setItem('eve.notes.a', `---\nid: a\nupdated: 1\ndeleted: false\norder: 0\n---\n# F\n\n${'\`\`\`'}mermaid\nflowchart TD\n  n1("Start") --> n2("Middle")\n${'\`\`\`'}\n\n${'a line\n\n'.repeat(40)}`); localStorage.setItem('eve.lastNote', 'a'); });
+    await page.goto(URL_);
+    await page.waitForSelector('.tiptap svg.lanes');
+    const cdp = await ctx.newCDPSession(page);
+    const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const way = async ([x0, y0], [x1, y1]) => { for (let i = 1; i <= 8; i++) await touch('touchMove', [x0 + ((x1 - x0) * i) / 8, y0 + ((y1 - y0) * i) / 8]); };
+    const swipe = async (a, b) => { await touch('touchStart', a); await way(a, b); await touch('touchEnd'); };
+    const mid = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const scrolled = () => page.evaluate(() => { let y = window.scrollY; for (let e = document.querySelector('.tiptap .dblock'); e; e = e.parentElement) y += e.scrollTop; return y; });
+    const strokes = () => md(page).then((t) => (t.match(/%% eve:pen/g) ?? []).length);
+    await page.locator('.tiptap .mermaid-view').tap();
+    await page.waitForSelector('.tiptap .dblock.active');
+    const top = await scrolled();
+    const start = await mid('.tiptap g.node:has-text("Start")');
+    await page.touchscreen.tap(...start);
+    await page.waitForSelector('.layer .ring.hold');
+    await swipe(start, [start[0] + 70, start[1] + 10]);
+    await noted(page, /%% eve:box n1 c0 \d+,\d+\n/);
+    assert.ok((await mid('.tiptap g.node:has-text("Start")'))[0] > start[0] + 20, 'the box went with the finger');
+    const corner = await mid('.layer .corner.se');
+    await swipe(corner, [corner[0] + 30, corner[1] + 24]);
+    await noted(page, /%% eve:box n1 c0 -?\d+,-?\d+ \d+,\d+\n/);
+
+    await page.locator('.dock button[aria-label="Draw"]').tap();
+    await page.waitForSelector('.layer .sheet');
+    const s = await page.locator('.layer .sheet').boundingBox();
+    const a = [s.x + 20, s.y + 90], b = [s.x + 60, s.y + s.height - 20];
+    await touch('touchStart', a);
+    await way(a, b);
+    await touch('touchStart', b, [s.x + 200, s.y + 100]); // another finger comes down, and goes again
+    await touch('touchMove', b, [s.x + 260, s.y + 160]);
+    await touch('touchEnd', b);
+    await touch('touchEnd');
+    await noted(page, /%% eve:pen/);
+    assert.equal(await strokes(), 1, 'one stroke, the other finger let be');
+    assert.equal(await scrolled(), top, 'the note does not scroll under a finger that draws');
+    await page.locator('.dock button[aria-label="Done drawing"]').tap();
+
+    await page.locator('.mermaid-expand').tap();
+    await page.waitForSelector('.dblock.full');
+    await page.locator('.dock button[aria-label="Draw"]').tap();
+    await page.waitForSelector('.dblock.full .layer .sheet');
+    const pct = () => page.locator('.zoombar .pct').textContent().then(parseFloat), z0 = await pct();
+    await touch('touchStart', [180, 500]);
+    await touch('touchStart', [180, 500], [220, 500]);
+    for (let i = 1; i <= 8; i++) await touch('touchMove', [180 - i * 5, 500], [220 + i * 5, 500]);
+    await touch('touchEnd');
+    await page.waitForFunction((z) => parseFloat(document.querySelector('.zoombar .pct').textContent) > z * 1.5, z0);
+    await swipe([100, 300], [160, 340]);
+    await page.waitForFunction(() => (window.__editor.storage.markdown.getMarkdown().match(/%% eve:pen/g) ?? []).length === 2);
+    assert.equal(await page.locator('.dblock.full path.sl-ink').count(), 2, 'two fingers zoom and leave no stroke; one draws');
+    console.log('ok   phone, by fingers: a box moved and resized, the pen, a second finger let be, two zooming the whole screen');
+    await ctx.close();
+  }
 
   // ---- a phone: two boxes joined by taps (Connect, then the other box), and by dragging the + with a finger ----
   {

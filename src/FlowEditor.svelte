@@ -722,7 +722,10 @@
   /** the sheet over the drawing while Draw is on: every press is the tool's, and a finger's stays with it as the picture
    *  under it is drawn anew */
   const sheet = (el: HTMLElement) => {
-    const down = (e: PointerEvent) => { if (e.button === 0) (tool === 'pen' ? draw : rub)(e); };
+    const down = (e: PointerEvent) => {
+      if (held && host.closest('.dblock.full')) return dropHand(); // a second finger, on the whole screen: the two zoom
+      if (e.button === 0) (tool === 'pen' ? draw : rub)(e);
+    };
     const keepFocus = (e: MouseEvent) => e.preventDefault();
     el.addEventListener('pointerdown', down);
     el.addEventListener('mousedown', keepFocus);
