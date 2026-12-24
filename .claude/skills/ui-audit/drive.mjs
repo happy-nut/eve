@@ -49,6 +49,21 @@ const appShown = () => page.waitForSelector('.tiptap', { timeout: 60000 }); // s
 await appShown().catch(async () => { await page.reload(); await appShown(); });
 await page.waitForTimeout(1000);
 
+/** in the page: where an element is once it has been there for 60 ms (a popup slides in), or after 2 s if it moves without
+ *  end; null when it is taken away before that */
+const standing = (el) => new Promise((done) => {
+  let was = null, since = 0, began = 0;
+  const look = (now) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    if (!el.isConnected || !(width || height)) return done(null);
+    began ||= now;
+    if (!was || x !== was.x || y !== was.y || width !== was.width || height !== was.height) { was = { x, y, width, height }; since = now; }
+    if (now - since >= 60 || now - began >= 2000) return done(was);
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+});
+
 let n = 0;
 const t = {
   page,
@@ -60,18 +75,16 @@ const t = {
     await (locator ? page.locator(locator).first().screenshot({ path }) : page.screenshot({ path }));
     console.log('shot', path);
   },
-  // by mouse at the element's centre: Playwright's own click misplaces SVG text and arcs. A popup still sliding in
-  // (a slower CI) is waited for: the centre is read once the element is where it was 60 ms before
+  // by mouse at the element's centre: Playwright's own click misplaces SVG text and arcs. The element is waited for, and
+  // looked for again when what it is drawn in was replaced meanwhile
   click: async (selector) => {
-    const el = page.locator(selector).first();
-    let box = await el.boundingBox();
-    for (let i = 0; i < 30 && box; i++) {
-      await page.waitForTimeout(60);
-      const now = await el.boundingBox();
-      if (now && now.x === box.x && now.y === box.y && now.width === box.width) break;
-      box = now;
+    const el = page.locator(selector).first(), until = Date.now() + 30_000;
+    let box = null;
+    while (!box) {
+      if (Date.now() > until) throw new Error(`replaced again and again: ${selector}`);
+      await el.waitFor();
+      box = await el.evaluate(standing);
     }
-    if (!box) throw new Error(`nothing at ${selector}`);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(300);
   },
