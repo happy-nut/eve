@@ -35,6 +35,46 @@ pub(crate) fn menu_without_close(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// ⌥↩ goes to the page as the key it is (a note's menu, a row's), kept from the input method. macOS hands a key to
+/// the input method before the page hears of it, and the Korean one answers ⌥↩ by turning the chosen words, or the
+/// word before the caret, into hanja: the page was told only afterwards, of a key already spent, and nothing it does
+/// can stop that. A syllable still being put together keeps the key: its hanja is the input method's to offer.
+pub(crate) fn alt_enter_to_page(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::rc::Retained;
+        use objc2::runtime::AnyObject;
+        use objc2::{msg_send, ClassType};
+        use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags};
+        use std::ptr::NonNull;
+        use tauri::Emitter;
+        const RETURN: u16 = 36;
+        let app = app.clone();
+        let handler = block2::RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
+            let passed = event.as_ptr();
+            let e = unsafe { event.as_ref() };
+            let held = e.modifierFlags()
+                & (NSEventModifierFlags::Option | NSEventModifierFlags::Shift | NSEventModifierFlags::Control | NSEventModifierFlags::Command);
+            if e.keyCode() != RETURN || held != NSEventModifierFlags::Option { return passed; }
+            let page: Option<Retained<AnyObject>> = unsafe {
+                let window: Option<Retained<AnyObject>> = msg_send![e, window];
+                window.and_then(|w| msg_send![&*w, firstResponder])
+            };
+            let Some(page) = page else { return passed };
+            let is_page: bool = unsafe { msg_send![&*page, isKindOfClass: objc2_web_kit::WKWebView::class()] };
+            if !is_page { return passed; }
+            let composing: bool = unsafe { msg_send![&*page, hasMarkedText] };
+            if composing { return passed; }
+            let _ = app.emit("alt-enter", ());
+            std::ptr::null_mut()
+        });
+        let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &handler) };
+        std::mem::forget(monitor);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
 /// The note's page is never put to sleep while Eve is out of sight. WebKit suspends the page of a window that is
 /// hidden (⌘⇧E puts the whole app away) and freezes what it last drew; summoned, the page is woken first, and until
 /// it had drawn again the window came up as a white page, now and then for good. Eve is summoned to be typed into at

@@ -1035,6 +1035,7 @@ name = "eve"
 version = "0.7.159"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "core-foundation",
  "libc",
  "objc2",

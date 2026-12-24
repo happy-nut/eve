@@ -37,7 +37,8 @@ core-foundation = "0.10"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 libc = "0.2"
-objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSGraphics"] }
+objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSGraphics", "NSEvent", "block2"] }
+block2 = "0.6"
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKWebViewConfiguration", "WKPreferences", "objc2-app-kit"] }
 
 [profile.release]

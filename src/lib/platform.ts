@@ -391,7 +391,17 @@ export async function revealWhenDrawn(n: number) {
   await invoke<void>('reveal_window', { n });
   requestAnimationFrame(redrawPanes);
 }
-if (desktop) void import('@tauri-apps/api/event').then(({ listen }) => listen<number>('eve-reveal', (e) => void revealWhenDrawn(e.payload)));
+if (desktop) void import('@tauri-apps/api/event').then(({ listen }) => {
+  void listen<number>('eve-reveal', (e) => void revealWhenDrawn(e.payload));
+  void listen('alt-enter', pressAltEnter);
+});
+/** ⌥↩ as the Mac app hands it over (mac.rs alt_enter_to_page: kept from the input method), pressed where the keyboard is */
+export function pressAltEnter() {
+  if (!document.hasFocus()) return;
+  const at = document.activeElement ?? document.body;
+  const unclaimed = at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, altKey: true, bubbles: true, cancelable: true }));
+  if (unclaimed && at instanceof HTMLTextAreaElement) document.execCommand('insertText', false, '\n');
+}
 let ground = '';
 export async function paintWindowBackground() {
   if (!desktop) return;

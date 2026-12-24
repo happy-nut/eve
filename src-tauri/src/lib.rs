@@ -94,6 +94,7 @@ pub fn run() {
             window::hide_dock_as_saved(app.handle());
             mac::keep_page_awake(app.handle());
             mac::menu_without_close(app.handle())?;
+            mac::alt_enter_to_page(app.handle());
             mem::watch(app.handle());
             Ok(())
         })
