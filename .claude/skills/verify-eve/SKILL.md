@@ -63,6 +63,32 @@ Handles that hold: keys first (`⌘N` new note, `⌘P` search, `/` menu, `⌘F` 
 note, `aside [data-row]` a sidebar row, `.suggest li` a picker row, `.find` the find bar, `.mermaid-view` a drawn
 diagram). The top bar's `+` opens a menu, not a note: make notes with ⌘N.
 
+## Isolated run
+
+The same drives in a Linux container, for when a person is at the Mac: nothing opens on their screen or takes their
+keyboard, and nothing of the host's `node_modules` or browsers is used. It needs a Docker daemon (`colima start`).
+
+```bash
+VERIFY_SKILL=.claude/skills/verify-eve sh .verify/run.sh diagrams   # one feature; several names, or all
+```
+
+It builds an image from the working tree as it is, uncommitted changes included (`.verify/Dockerfile`: Node 22, `npm ci`,
+Playwright's WebKit and Chromium; the first build is slow, later ones reuse it until `package-lock.json` changes), runs
+the doctor, then `.verify/walk.sh`:
+
+- With `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` set, an agent walks the named features as a person would
+  (`.verify/walk-prompt.md`), one `<feature>.png` each. `diff` walks what the branch touches.
+- With neither, it says so and runs the scripted drives of the named features (`drives/run.mjs`); `diff` and `all` run
+  every drive.
+
+Exit 0 means every drive passed. The evidence is in `.verify-out/` (or `VERIFY_OUT_HOST`), outside git: `report.md`, and
+for the drives `<time>/<feature>/shots/*.png` with `log.txt` beside them. The container is removed at the end, the
+image `verify-<folder>` stays for the next run (`docker rmi` it with the worktree).
+
+For steps of your own, write them as a drive in `drives/<feature>.mjs`, which the container then has. In it
+`t.mod` is Control, not ⌘, and what only macOS does (an input method, ⌥ letters, its menus) is not reached.
+`.github/workflows/verify.yml` runs the same on every pull request and each night.
+
 ## Evidence
 
 - One screenshot per feature, of the state that proves it, after the action that made it. Open each one with Read
