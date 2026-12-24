@@ -143,7 +143,7 @@ const noteChart = (w: Walk) => {
 };
 
 const WORDS = ['Ship', 'Pack it', '결제', 'Ask again', 'x', 'Check the stock'];
-const LOOKS = ['Rounded', 'Box', 'Start / end', 'Decision', 'Circle', 'Database'];
+const LOOKS = ['Rounded', 'Box', 'Start / end', 'Decision', 'Circle', 'Database', 'No box'];
 
 const pointAt = (w: Walk, id: string) => {
   boxEl(w, id).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
@@ -201,6 +201,9 @@ const somewhere = (w: Walk): [number, number] => [pick(w, [-1, 1]) * Math.round(
 const FLOW: Record<string, Act> = {
   'drag a box': { kind: 'edit', can: (w) => byHandCan(w) && boxIds(w).length > 0, run: (w) => { const g = boxEl(w, pick(w, boxIds(w))); return drag(w, g, middle(g), somewhere(w)); } },
   'drag a box, let go by Esc': { kind: 'pointer', can: (w) => byHandCan(w) && !typing(w) && boxIds(w).length > 0, run: (w) => { const g = boxEl(w, pick(w, boxIds(w))); return drag(w, g, middle(g), somewhere(w), { esc: true }); } },
+  'a corner of the picked box dragged': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && !!q(w, '.layer .corner'), run: (w) => drag(w, pick(w, qa(w, '.layer .corner')), { x: 50, y: 50 }, somewhere(w), { shiftKey: w.r() < 0.3 }) },
+  'text from the dock': { kind: 'pointer', can: byHandCan, run: async (w) => { await dockMenu(w, 'Add', 'Text'); await settle(10); if (nameField(w)?.value !== '') w.midway.push('no empty field to type the text in'); } },
+  'a box made larger with ⌥⇧ and an arrow': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && !!pickedBox(w), run: (w) => key(pick(w, ['ArrowRight', 'ArrowDown']), { altKey: true, shiftKey: true }) },
   'a box pushed with ⌥ and an arrow held': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && picked(w).steps.length > 0, run: async (w) => {
     const k = pick(w, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
     key(k, { altKey: true });
@@ -305,7 +308,7 @@ function wrongInFlow(w: Walk, name: string, act: Act, before: Before): string[] 
   const want = (w.pointer && ids.has(w.pointer)) || single ? 1 : 0;
   const plus = qa(w, '.layer button.plus').length;
   if (plus !== want) out.push(`${plus} + shown, with the pointer on ${w.pointer ?? 'nothing'} and ${single ?? 'no box'} picked`);
-  if (nameField(w)?.matches('.rename') && !now.steps.length) out.push('a name is being typed for a box that is not picked');
+  if (nameField(w)?.matches('.rename[aria-label="Step name"]') && !now.steps.length) out.push('a name is being typed for a box that is not picked');
   const hint = !!q(w, '.layer .pickhint'), offered = qa(w, '.layer .ring.target.pick').length;
   if (hint && offered !== ids.size - 1) out.push(`${offered} boxes offered to connect to of ${ids.size}: the one it starts from is gone`);
   return out;

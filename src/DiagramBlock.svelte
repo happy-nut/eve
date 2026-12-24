@@ -303,7 +303,7 @@
   const why = $derived(codeShown && !d && !error ? whyCode(code) : null);
   const flow = $derived(active && d?.kind === 'flowchart' ? d : null);
   function addItems(): MenuItem[] {
-    if (flow) return [{ label: 'Box', run: () => flowEd?.addBox() }, { label: 'Lane', hide: !!freeOf(flow), run: () => flowEd?.addLane() }];
+    if (flow) return [{ label: 'Box', run: () => flowEd?.addBox() }, { label: 'Text', hide: !still, run: () => flowEd?.addText() }, { label: 'Lane', hide: !!freeOf(flow), run: () => flowEd?.addLane() }];
     if (chart) return adders(chart).map((a) => ({ label: a.label.replace(/^\+ /, ''), run: () => chartEd?.open(a.run()) }));
     return [];
   }

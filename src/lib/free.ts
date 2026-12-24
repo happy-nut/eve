@@ -15,11 +15,13 @@ export function around(rects: Rect[]): Rect {
   const [x1, y1] = [Math.max(...rects.map((r) => ends(r)[0])), Math.max(...rects.map((r) => ends(r)[1]))];
   return { x, y, w: x1 - x, h: y1 - y };
 }
+/** the rectangle a run of points covers */
+export const reachOf = (pts: Pt[]): Rect => around(pts.map(([x, y]) => ({ x, y, w: 0, h: 0 })));
 const least = (s: Spot) => (s.w === undefined || s.h === undefined ? undefined : { w: s.w, h: s.h });
 const rectAt = (n: FlowNode, s: Spot): Rect => { const { w, h } = sized(n, least(s)); return { x: s.x, y: s.y, w, h }; };
 
 /** the nearest place to `want` for a box over none of `taken`: there, or at one of their edges */
-function clearOf(want: Rect, taken: Rect[]): Rect {
+export function clearOf(want: Rect, taken: Rect[]): Rect {
   const clear = (r: Rect) => !taken.some((t) => meet(r, t, APART - 1));
   if (clear(want)) return want;
   const xs = [want.x, ...taken.flatMap((t) => [t.x - APART - want.w, t.x + t.w + APART])], ys = [want.y, ...taken.flatMap((t) => [t.y - APART - want.h, t.y + t.h + APART])];
@@ -98,9 +100,9 @@ export function freeLayout(d: Flowchart): Layout {
   const labels = labelSpots(steps, lines, true, everywhere, -Infinity);
   const drawn = around([
     ...boxes.values(),
-    ...lines.flatMap((l) => l.pts.map(([x, y]) => ({ x, y, w: 0, h: 0 }))),
+    ...lines.map((l) => reachOf(l.pts)),
     ...labels.flatMap(([x, y], i) => (chips[i].lines.length ? [{ x: x - chips[i].m / 2, y: y - chips[i].c / 2, w: chips[i].m, h: chips[i].c }] : [])),
-    ...free.ink.flatMap((s) => s.pts.map(([x, y]) => ({ x, y, w: 0, h: 0 }))),
+    ...free.ink.map((s) => reachOf(s.pts)),
   ]);
   const [x, y] = [Math.floor(drawn.x) - MARGIN, Math.floor(drawn.y) - MARGIN], [x1, y1] = ends(drawn).map((v) => Math.ceil(v) + MARGIN);
   return {

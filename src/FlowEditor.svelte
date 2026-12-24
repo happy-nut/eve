@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { across, freshId, type Flowchart, type FlowEdge, type Line, type Pt, type Shape } from './lib/diagram';
+  import { across, freshId, type Flowchart, type FlowEdge, type FlowNode, type Line, type Pt, type Shape } from './lib/diagram';
   import { ui, under } from './lib/ui.svelte';
   import { letGo } from './lib/focusWatch';
   import { claimKeys } from './lib/keys';
   import NameField from './NameField.svelte';
   import { isMobile } from './lib/platform';
   import { floatAt } from './lib/popup';
-  import { mermaidBoxOf } from './lib/lanes';
+  import { mermaidBoxOf, sized } from './lib/lanes';
   import { followPointer } from './lib/followPointer';
-  import { around, freed, standing, type Layout } from './lib/free';
-  import { after, levelled, snapped, type Gesture, type Held } from './lib/hand';
+  import { around, clearOf, freed, reachOf, standing, type Layout } from './lib/free';
+  import { after, CORNERS, levelled, snapped, type Corner, type Gesture, type Held } from './lib/hand';
   import type { Rect } from './lib/routes';
 
   let { flow, layout, loose, hand = $bindable(), onheld, host, version, pickOnOpen = null }: {
@@ -44,6 +44,9 @@
   let laneEditing = $state<string | null>(null), laneText = $state('');
   let hover = $state<string | null>(null);
   let editing = $state<string | null>(null), editText = $state('');
+  /** where words begun and with no letter yet start, halfway down them: they are a box of the chart from the first one on */
+  let blank = $state<Pt | null>(null);
+  const naming = $derived(!!editing || !!blank);
   let drag = $state<{ from: string; x0: number; y0: number; x: number; y: number; moved: boolean } | null>(null);
   let linking = $state<string | null>(null);
   let moveEnd = $state<number | null>(null);
@@ -57,7 +60,7 @@
   const isArmedField = (a: Element) => a instanceof HTMLInputElement && a.classList.contains('armed');
   const focusAndSelect = (el: HTMLInputElement | HTMLTextAreaElement | null | undefined) => { el?.focus({ preventScroll: true }); el?.select(); };
   $effect(() => { if (sel && !editing && !laneEditing) untrack(releaseKeys); });
-  const armed = $derived(!isMobile && !editing && !laneEditing && !drag && !moving && !hand && !linking && moveEnd === null && sel && ('node' in sel || 'lane' in sel) ? sel : null);
+  const armed = $derived(!isMobile && !naming && !laneEditing && !drag && !moving && !hand && !linking && moveEnd === null && sel && ('node' in sel || 'lane' in sel) ? sel : null);
   type Armed = NonNullable<typeof armed>;
   let armedFor = '';
   const armedKey = (a: Armed | null) => (!a ? '' : 'node' in a ? `n:${a.node}` : `l:${a.lane}`);
@@ -78,7 +81,7 @@
       if (a) tick().then(() => holdArmedField(fresh));
     });
   });
-  $effect.pre(() => { if (!armed && !editing && !laneEditing) untrack(() => letGoOfFocusIf(isArmedField)); });
+  $effect.pre(() => { if (!armed && !naming && !laneEditing) untrack(() => letGoOfFocusIf(isArmedField)); });
   let labelFresh = false;
   const holdLabel = () => { if (isMobile) return; labelFresh = true; tick().then(() => focusAndSelect(layer?.querySelector<HTMLTextAreaElement>('textarea.edge-label'))); };
   const nextLine = (e: FlowEdge) => { e.line = LINES[(LINES.findIndex(([l]) => l === e.line) + 1) % LINES.length][0]; };
@@ -258,6 +261,7 @@
   function startEdit(id: string) {
     if (editing === id) return;
     scrollIntoCard(id);
+    blank = null;
     editing = id;
     editText = before = flow.nodes.find((n) => n.id === id)?.label ?? '';
     tick().then(() => focusAndSelect(layer.querySelector<HTMLInputElement>('input.rename')));
@@ -273,30 +277,68 @@
   }
   export function backOut(): boolean {
     if (hand) { dropHand(); return true; }
-    if (editing) { cancelEdit(); return true; }
+    if (naming) { cancelEdit(); return true; }
     if (laneEditing) { cancelLane(); return true; }
     if (linking || moveEnd !== null || sel) { linking = null; moveEnd = null; sel = null; return true; }
     return false;
   }
   function typed() {
+    const label = editText.trim();
+    if (blank && label) {
+      const id = freshId('n', flow.nodes), node: FlowNode = { id, label, shape: 'text' };
+      keep({ on: 'put', node, at: [blank[0] + sized(node).w / 2, blank[1]] });
+      sel = { node: id };
+      editing = id;
+      blank = null;
+      return;
+    }
     const n = flow?.nodes.find((x) => x.id === editing);
-    if (n && editText.trim()) n.label = editText.trim();
+    if (n && label) n.label = label;
   }
   function commitEdit() {
     typed();
-    doneTyping();
-    editing = null;
+    nameDone(editText);
   }
   function cancelEdit() {
     const n = flow.nodes.find((x) => x.id === editing);
     if (n) n.label = before;
-    doneTyping();
-    editing = null;
+    nameDone(before);
   }
-  export function addBox() { addAfter(null); }
+  /** the name's field let go of with `words` in it: words without a box and with nothing to say are gone */
+  function nameDone(words: string) {
+    const n = flow.nodes.find((x) => x.id === editing);
+    doneTyping();
+    editing = blank = null;
+    if (n?.shape === 'text' && !words.trim()) dropNode(n.id);
+  }
+  /** the nearest place to the middle of what is shown with room for a box of `w` by `h`: its middle */
+  function roomInView(w: number, h: number): Pt | null {
+    const s = sheetNow(), v = host.getBoundingClientRect();
+    if (!s) return null;
+    const f = freed($state.snapshot(flow)), dock = host.parentElement?.querySelector('.dock')?.getBoundingClientRect();
+    const under = dock?.width ? [reachOf([onSheet(s, { clientX: dock.left, clientY: dock.top }), onSheet(s, { clientX: dock.right, clientY: dock.bottom })])] : [];
+    const [x, y] = onSheet(s, { clientX: v.left + v.width / 2, clientY: v.top + v.height / 2 });
+    const r = clearOf({ x: x - w / 2, y: y - h / 2, w, h }, [...standing(f).values(), ...f.at.ink.map((k) => reachOf(k.pts)), ...under]);
+    return [r.x + w / 2, r.y + h / 2];
+  }
+  export function addBox() {
+    const at = layout && roomInView(100, 42);
+    if (at) putAt(at); else addAfter(null);
+  }
+  const WORDS = 200; // the width looked for to start words in
+  export function addText() {
+    if (naming) commitEdit();
+    const s = sheetNow(), at = roomInView(WORDS, 32);
+    if (!s || !at) return;
+    sel = null;
+    blank = [at[0] - WORDS / 2, at[1]];
+    pendingAt = inLayer(s, blank);
+    editText = before = '';
+    tick().then(() => focusAndSelect(layer.querySelector<HTMLInputElement>('input.rename')));
+  }
 
   export function addLane() {
-    if (editing) commitEdit();
+    if (naming) commitEdit();
     const lanes = flow.lanes ?? [];
     if (!lanes.length) {
       flow.lanes = [{ id: 'L1', label: 'Lane 1' }, { id: 'L2', label: 'Lane 2' }];
@@ -393,6 +435,7 @@
   const onHostClick = (e: MouseEvent) => clickOn(e, e.target as Element);
   function clickOn(e: MouseEvent, t: Element) {
     if (drag || swallowClick) return;
+    if (blank) commitEdit();
     const g = t.closest('g.node');
     const head = t.closest('g.lane-head') as SVGGElement | null;
     if (head && !linking && !g) clickLaneHead(head);
@@ -530,7 +573,7 @@
       only: e.pointerId, holdPageScroll: e.pointerType !== 'mouse',
       move: (ev) => {
         if (over || (!hand && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < FAR)) return;
-        if (!hand) { if (editing) commitEdit(); hover = null; begun(); }
+        if (!hand) { if (naming) commitEdit(); hover = null; begun(); }
         last = ev;
         scroll.to(ev);
         draw();
@@ -556,12 +599,29 @@
       kept: keep,
     });
   }
+  const corner = (el: HTMLElement) => {
+    const down = (e: PointerEvent) => {
+      const id = selId;
+      if (e.button !== 0 || !id) return;
+      take(e, {
+        begun: () => {},
+        gestureAt: (_, by, ev) => ({ on: 'size', id, corner: el.dataset.corner as Corner, by, keep: ev.shiftKey }),
+        kept: keep,
+      });
+    };
+    const keepFocus = (e: MouseEvent) => e.preventDefault();
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('mousedown', keepFocus);
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('mousedown', keepFocus); };
+  };
   const WAYS: Record<string, Pt> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   let pushing = {};
   function push(e: KeyboardEvent, ids: string[]) {
     if (!e.repeat) pushing = {};
+    const by = WAYS[e.key].map((v) => v * PUSH) as Pt;
     onheld(pushing);
-    keep({ on: 'move', boxes: ids, by: WAYS[e.key].map((v) => v * PUSH) as Pt });
+    if (!e.shiftKey) keep({ on: 'move', boxes: ids, by });
+    else if (ids.length === 1) keep({ on: 'size', id: ids[0], corner: 'se', by, keep: false });
   }
   const sweep = $derived(hand?.gesture.on === 'across' ? swept(hand.gesture) : null);
   function onSpaceDown(e: PointerEvent) {
@@ -594,9 +654,9 @@
   }
   /** the frame on a picked box, for a finger: it stays while the picture under it is drawn anew, where a touch on a part
    *  of the picture that is gone would reach nothing more */
-  const grip = (id: string) => (el: HTMLElement) => {
-    const down = (e: PointerEvent) => { if (loose && e.button === 0 && !linking && !drag) moveFrom(e, id); };
-    const click = (e: MouseEvent) => { const g = nodeAt(e.clientX, e.clientY) ?? [...host.querySelectorAll('g.node')].find((x) => mermaidBoxOf(x) === id); if (g) clickOn(e, g); };
+  const grip = (el: HTMLElement) => {
+    const down = (e: PointerEvent) => { if (loose && e.button === 0 && !linking && !drag) moveFrom(e, el.dataset.box!); };
+    const click = (e: MouseEvent) => { const g = nodeAt(e.clientX, e.clientY) ?? [...host.querySelectorAll('g.node')].find((x) => mermaidBoxOf(x) === el.dataset.box); if (g) clickOn(e, g); };
     el.addEventListener('pointerdown', down);
     el.addEventListener('click', click);
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('click', click); };
@@ -639,7 +699,7 @@
   function handleDown(e: PointerEvent, from: string) {
     e.preventDefault();
     e.stopPropagation();
-    if (editing) commitEdit();
+    if (naming) commitEdit();
     wire(from, e.clientX, e.clientY, false, () => addAfter(from));
   }
   function wire(from: string, cx0: number, cy0: number, finger: boolean, onTap: (() => void) | null) {
@@ -675,7 +735,7 @@
   function onKey(e: KeyboardEvent) {
     if (hand) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dropHand(); } return; }
     if ((linking || moveEnd !== null) && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); linking = null; moveEnd = null; return; }
-    if (editing || laneEditing || !sel) return;
+    if (naming || laneEditing || !sel) return;
     if (!isForThisDiagram(e.target as Element)) return;
     const typing = (e.target as HTMLElement).matches?.('input:not(.armed), textarea, [contenteditable="true"]');
     if (typing && layer.contains(e.target as Node)) {
@@ -727,6 +787,7 @@
     ['diamond', 'Decision', '<path d="M8 2.5 13.5 8 8 13.5 2.5 8z"/>'],
     ['circle', 'Circle', '<circle cx="8" cy="8" r="5.5"/>'],
     ['db', 'Database', '<ellipse cx="8" cy="4.5" rx="5" ry="2"/><path d="M3 4.5v7c0 1.1 2.2 2 5 2s5-.9 5-2v-7"/>'],
+    ['text', 'No box', '<path d="M4 4h8M8 4v8.5M6.5 12.5h3"/>'],
   ];
   const LINES: [Line, string, string][] = [
     ['solid', 'Arrow', '<path d="M2 8h10M9.5 5.5 12 8l-2.5 2.5"/>'],
@@ -755,7 +816,8 @@
       const node = now.nodes.find((n) => n.id === editing), lane = now.lanes?.find((l) => l.id === laneEditing);
       if (node) editText = before = node.label;
       if (lane) laneText = laneBefore = lane.label;
-      if ((editing && !node) || (laneEditing && !lane)) doneTyping();
+      if (blank || (editing && !node) || (laneEditing && !lane)) doneTyping();
+      blank = null;
       if (!node) editing = null;
       if (!lane) laneEditing = null;
     });
@@ -783,14 +845,15 @@
   }
   const plusAt = (b: Box) => {
     const w = b.id === editing ? Math.max(b.w, 140) : b.w;
-    const after = across(flow) ? { x: b.x + b.w / 2 + w / 2 + 14, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y + b.h + (b.id === editing ? 22 : 14) };
+    const off = isMobile && loose ? 24 : 14; // a finger's corners stand by it
+    const after = across(flow) ? { x: b.x + b.w / 2 + w / 2 + off, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y + b.h + (b.id === editing ? off + 8 : off) };
     if (b.id === editing) return after;
     const r = isMobile ? 22 : 13;
     const cost = (p: { x: number; y: number }) => plusCost(p, b, r);
     const barred = across(flow) && selNode?.id === b.id ? PLUS_UNDER_BAR : 0;
     const sides = across(flow)
-      ? [[after, 0], [{ x: b.x + b.w / 2, y: b.y + b.h + 14 }, barred], [{ x: b.x + b.w / 2, y: b.y - 14 }, barred], [{ x: b.x - 14, y: b.y + b.h / 2 }, 0]] as const
-      : [[after, 0], [{ x: b.x + b.w + 14, y: b.y + b.h / 2 }, 0], [{ x: b.x - 14, y: b.y + b.h / 2 }, 0], [{ x: b.x + b.w / 2, y: b.y - 14 }, 0]] as const;
+      ? [[after, 0], [{ x: b.x + b.w / 2, y: b.y + b.h + off }, barred], [{ x: b.x + b.w / 2, y: b.y - off }, barred], [{ x: b.x - off, y: b.y + b.h / 2 }, 0]] as const
+      : [[after, 0], [{ x: b.x + b.w + off, y: b.y + b.h / 2 }, 0], [{ x: b.x - off, y: b.y + b.h / 2 }, 0], [{ x: b.x + b.w / 2, y: b.y - off }, 0]] as const;
     return sides.map(([p, extra]) => ({ p, c: cost(p) + extra })).reduce((best, x) => (x.c < best.c ? x : best)).p;
   };
   const clampX = (x: number, w: number) => Math.max(4, Math.min((layer?.clientWidth ?? 600) - w - 4, x - w / 2));
@@ -810,6 +873,7 @@
     return { left, top: up.side === down.side || cost(a) <= cost(b) ? a : b };
   }
   const DOCK_WEIGHT = 100;
+  const cornerOut = $derived(loose ? (isMobile ? 12 : 8) : 0); // how far a picked box's corners stand out of it
   function dockArea(o: DOMRect) {
     const dk = host.parentElement?.querySelector('.dock')?.getBoundingClientRect();
     return dk && dk.width ? [{ id: '', x: dk.left - o.left, y: dk.top - o.top, w: dk.width, h: dk.height, big: DOCK_WEIGHT }] : [];
@@ -858,7 +922,7 @@
 
 <div class="layer" bind:this={layer}>
   {#each pickedBoxes as b (b.id)}
-    <div class="ring" class:hold={loose} style:left={`${b.x - 4}px`} style:top={`${b.y - 4}px`} style:width={`${b.w + 8}px`} style:height={`${b.h + 8}px`} {@attach grip(b.id)}></div>
+    <div class="ring" class:hold={loose} data-box={b.id} style:left={`${b.x - 4}px`} style:top={`${b.y - 4}px`} style:width={`${b.w + 8}px`} style:height={`${b.h + 8}px`} {@attach grip}></div>
   {/each}
   {#if sel && 'nodes' in sel}
     {@const picked = pickedBoxes}
@@ -924,19 +988,25 @@
       <svg viewBox="0 0 16 16"><path d="M8 4v8M4 8h8" /></svg>
     </button>
   {/each}
+  {#if loose && selBox && !editing && !linking && !drag && (!hand || hand.gesture.on === 'size')}
+    {#each CORNERS as c (c)}
+      <div class="corner {c}" data-corner={c} style:left={`${c.endsWith('w') ? selBox.x - 4 : selBox.x + selBox.w + 4}px`} style:top={`${c.startsWith('n') ? selBox.y - 4 : selBox.y + selBox.h + 4}px`} {@attach corner}></div>
+    {/each}
+  {/if}
 
   {#if drag && drag.moved}
     <svg class="wire" aria-hidden="true"><line x1={drag.x0} y1={drag.y0} x2={drag.x} y2={drag.y} /><circle cx={drag.x} cy={drag.y} r="4" /></svg>
   {/if}
 
-  {#if editing || (armed && 'node' in armed)}
-    {@const at = editing ?? (armed as { node: string }).node}
-    {@const b = boxOf(at) ?? { id: at, x: pendingAt.x - 70, y: pendingAt.y - 16, w: 140, h: 32 }}
-    {@const w = Math.min(Math.max(b.w, 140), (layer?.clientWidth ?? 600) - 8)}
-    <NameField bind:value={editText} editing={!!editing} shown="rename" label="Step name" left={clampX(b.x + b.w / 2, w)} top={b.y + b.h / 2 - 16} width={w}
+  {#if naming || (armed && 'node' in armed)}
+    {@const at = editing ?? (armed && 'node' in armed ? armed.node : '')}
+    {@const bare = !!blank || flow.nodes.find((n) => n.id === at)?.shape === 'text'}
+    {@const b = boxOf(at) ?? { id: at, x: pendingAt.x - (bare ? 0 : 70), y: pendingAt.y - 16, w: bare ? 0 : 140, h: 32 }}
+    {@const w = Math.min(Math.max(b.w + (bare ? 24 : 0), 140), (layer?.clientWidth ?? 600) - 8)}
+    <NameField bind:value={editText} editing={naming} shown="rename" label={bare ? 'Text' : 'Step name'} left={clampX(bare ? b.x + w / 2 : b.x + b.w / 2, w)} top={b.y + b.h / 2 - 16} width={w} fromLeft={bare}
       onstart={() => (editing = at)} ontype={typed} oncommit={commitEdit} oncancel={cancelEdit}
       ontab={() => { const from = editing; commitEdit(); if (from) addAfter(from, { intoLine: true }); }}
-      onblur={() => { if (editing) commitEdit(); }} />
+      onblur={() => { if (naming) commitEdit(); }} />
   {/if}
 
   {#if moving}
@@ -948,7 +1018,7 @@
   {/if}
 
   {#if selNode && selBox && !drag && !linking && !moving && !hand}
-    {@const at = barAt(selBox.x + selBox.w / 2, selBox.y, selBox.y + selBox.h + (across(flow) ? 0 : isMobile ? 34 : 26), isMobile ? 290 : 580, selNode.id)}
+    {@const at = barAt(selBox.x + selBox.w / 2, selBox.y - cornerOut, selBox.y + selBox.h + (across(flow) ? cornerOut : isMobile ? 34 + cornerOut : 26), isMobile ? 290 : 580, selNode.id)}
     {@const current = SHAPES.find(([sh]) => sh === selNode.shape) ?? SHAPES[0]}
     <div class="bar" style:left={`${at.left}px`} style:top={`${at.top}px`}>
       {#if isMobile && shapesOpen}
@@ -1008,6 +1078,18 @@
   .layer > * { pointer-events: auto; }
   .ring { position: absolute; border-radius: 14px; box-shadow: 0 0 0 2px var(--accent); pointer-events: none; }
   :global(html.mobile) .ring.hold { pointer-events: auto; touch-action: none; }
+  .corner {
+    position: absolute; width: 9px; height: 9px; margin: -4.5px; box-sizing: border-box; border-radius: 3px; background: var(--bg-pop);
+    box-shadow: 0 0 0 1.5px var(--accent); touch-action: none; cursor: nwse-resize;
+  }
+  .corner:is(.ne, .sw) { cursor: nesw-resize; }
+  .corner::after { content: ''; position: absolute; inset: -5px; }
+  /* a finger's: mostly outside the box, whose middle is there to move it by */
+  :global(html.mobile) .corner { width: 13px; height: 13px; margin: -6.5px; border-radius: 4px; }
+  :global(html.mobile) .corner.nw::after { inset: -20px -7px -7px -20px; }
+  :global(html.mobile) .corner.ne::after { inset: -20px -20px -7px -7px; }
+  :global(html.mobile) .corner.sw::after { inset: -7px -7px -20px -20px; }
+  :global(html.mobile) .corner.se::after { inset: -7px -20px -20px -7px; }
   .ring.target { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); }
   .ring.pick { box-shadow: 0 0 0 2px var(--accent-soft); }
   .pickhint {

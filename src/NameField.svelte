@@ -4,7 +4,7 @@
 
   /** A picked box's or lane's name. Until typed into it is armed: unseen, holding the keyboard so the first key typed
    *  starts renaming; then it is the shown field (`shown`, its class), which ↩ keeps, Esc drops and Tab passes on. */
-  let { value = $bindable(''), editing, shown, label, placeholder, left, top, width, grab, onstart, ontype, oncommit, oncancel, ontab, onblur }: {
+  let { value = $bindable(''), editing, shown, label, placeholder, left, top, width, fromLeft, grab, onstart, ontype, oncommit, oncancel, ontab, onblur }: {
     value: string;
     editing: boolean;
     shown: 'rename' | 'lane-name';
@@ -13,6 +13,8 @@
     left: number;
     top: number;
     width?: number;
+    /** its words stand at its left edge, as they are drawn, not in its middle */
+    fromLeft?: boolean;
     grab?: Attachment<HTMLInputElement>;
     onstart: () => void;
     ontype?: () => void;
@@ -30,7 +32,7 @@
   }
 </script>
 
-<input class={editing ? shown : 'armed'} bind:value aria-label={label} {placeholder} {@attach grab}
+<input class={editing ? shown : 'armed'} class:from-left={fromLeft} bind:value aria-label={label} {placeholder} {@attach grab}
   style:left={`${left}px`} style:top={`${top}px`} style:width={width === undefined ? undefined : `${width}px`}
   oninput={() => { if (!editing) onstart(); ontype?.(); }} {onkeydown} onblur={(e) => onblur(e.currentTarget)} />
 
@@ -45,4 +47,5 @@
     font: inherit; font-size: 14px; color: var(--fg); background: var(--bg-pop); outline: none;
     border-radius: 16px; box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px var(--accent-soft);
   }
+  .from-left { text-align: left; }
 </style>

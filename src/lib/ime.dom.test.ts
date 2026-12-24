@@ -2,7 +2,13 @@ import { test, expect, afterEach } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import { editorWith, md, posOf } from './testEditor';
+import { mount, unmount, flushSync } from 'svelte';
 import { domObserverOf, whenComposed } from './ime';
+import { ui } from './ui.svelte';
+import { allowFocusLoss } from './focusWatch';
+
+// jsdom draws nothing, so an opened drawing's editor finds no place on screen for its lines
+(SVGElement.prototype as unknown as { getScreenCTM: () => null }).getScreenCTM ??= () => null;
 
 // What an input method does with a syllable (한 from ㅎ, 하, 한) can't be had in jsdom: WebKit losing it is not here.
 // What is here is the page around it: while the syllable is put together, nothing the app draws changes in the note
@@ -129,4 +135,38 @@ test('a node view draws what it holds back once the syllable is in, the last of 
   expect(drawn).toEqual([0]);
   await end();
   expect(drawn).toEqual([0, 4]);
+});
+
+test('words begun in a drawing: the first syllable is put together in one field, and the box it makes takes nothing from it', async () => {
+  const { default: DiagramBlock } = await import('../DiagramBlock.svelte');
+  const { fromCode } = await import('./diagram');
+  const target = document.createElement('div'), writes: string[] = [], none = () => {};
+  document.body.append(target);
+  let code = 'flowchart LR\n  A[Start] --> B[Write]';
+  const app = mount(DiagramBlock, { target, props: { get code() { return code; }, start: true, codeShown: false, onCode: (c: string) => { writes.push(c); code = c; }, onCodeEdit: none, onCodeLeave: none, onError: none, onHistory: none, onLeave: none, onDelete: none } });
+  const drawn = async () => { for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 50)); flushSync(); } };
+  try {
+    await drawn();
+    target.querySelector<HTMLElement>('.dock button[aria-label="Add"]')!.click();
+    flushSync();
+    ui.closeMenu(ui.menu!.items.find((x) => x.label === 'Text'));
+    await drawn();
+    const field = target.querySelector<HTMLInputElement>('.layer input.rename')!, set: string[] = [];
+    const { get, set: put } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    Object.defineProperty(field, 'value', { configurable: true, get, set(v: string) { if (v !== get!.call(this)) set.push(v); put!.call(this, v); } });
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+    for (const step of ['ㅎ', '하', '한']) {
+      put!.call(field, step);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, data: step, isComposing: true, inputType: 'insertCompositionText' }));
+      await drawn();
+      expect(target.querySelector('.layer input.rename')).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe(step);
+    }
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '한' }));
+    await drawn();
+    expect(set).toEqual([]);
+    const last = fromCode(writes.at(-1)!) as import('./diagram').Flowchart;
+    expect(last.nodes.filter((n) => n.shape === 'text').map((n) => n.label)).toEqual(['한']);
+  } finally { allowFocusLoss(); unmount(app); }
 });
