@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs every sub-feature check of the feature map in WebKit: each <feature>.mjs here (and <feature>.phone.mjs, in a phone
+// Runs every sub-feature check of the feature map in WebKit (or the `engine` a file exports): each <feature>.mjs here (and <feature>.phone.mjs, in a phone
 // window) through drive.mjs, two at a time. A file may export `notes` ({ id: markdown }) to start from other notes.
 //   node .claude/skills/verify-eve/drives/run.mjs [feature ...]
 import { spawn } from 'node:child_process';

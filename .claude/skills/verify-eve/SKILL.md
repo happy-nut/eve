@@ -20,9 +20,9 @@ Vite server on a free port and its own browser, and closes both: runs never shar
 node .claude/skills/verify-eve/doctor.mjs
 ```
 
-Read-only. Says whether `node_modules`, Playwright's WebKit, vite and drive.mjs are there, and which Eve version and
+Read-only. Says whether `node_modules`, Playwright's WebKit and Chromium, vite and drive.mjs are there, and which Eve version and
 commit it would serve (and whether `src/` has uncommitted changes, which the run includes). Run it first, and again
-after a run that stopped strangely. Fixes it names: `npm ci`, `npx playwright-core install webkit`.
+after a run that stopped strangely. Fixes it names: `npm ci`, `npx playwright-core install webkit` (or `chromium`).
 
 ## Launch and drive
 
@@ -52,6 +52,9 @@ parent: a
 ---
 # Groceries
 ```
+
+Playwright's WebKit can tap but not drag a finger. Steps that need one add `export const engine = 'chromium'` and send
+touches through `t.page.context().newCDPSession(t.page)` (`drives/diagrams.phone.mjs`).
 
 In the steps, `t` gives: `t.key('Meta+n')` (use `` `${t.mod}+n` ``: ⌘ on a Mac host), `t.type(text)`,
 `t.click(selector)` (the mouse at the element's centre), `t.spot(key)` (a diagram part by `data-spot`),

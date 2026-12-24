@@ -1,7 +1,8 @@
 // Drives Eve in WebKit the way a person would, and screenshots each step.
 //   node .claude/skills/ui-audit/drive.mjs <note.md> <steps.mjs> <out-dir> [--phone]
 // <note.md> is the body of the one open note (markdown); or a folder of notes, each <id>.md (a body, or a whole saved note
-// with its own --- front matter, for a parent: or an icon:), the first by name opened. <steps.mjs> default-exports `async (t) => {...}`.
+// with its own --- front matter, for a parent: or an icon:), the first by name opened. <steps.mjs> default-exports `async (t) => {...}`;
+// one that needs real touches also exports `engine = 'chromium'` (the phone app's WebView; WebKit's fingers can only tap).
 // t.page (Playwright page), t.shot(label, locator?), t.click(selector), t.spot(key) (a diagram part by data-spot),
 // t.type(text), t.key(name), t.mod ('Meta' on a Mac host, else 'Control'), t.wait(ms), t.markdown() (the note as it would be saved),
 // t.ok(id, cond, what): a sub-feature's check, `cond` a value or a function waited on for up to 5 s; prints PASS/FAIL <id>, a FAIL stops the run.
@@ -17,16 +18,16 @@ process.env.TZ ??= 'Asia/Seoul';
 if (!noteFile || !stepsFile || !outDir) { console.error('usage: drive.mjs <note.md> <steps.mjs> <out-dir> [--phone]'); process.exit(2); }
 const REPO = resolve(import.meta.dirname, '../../..');
 const req = createRequire(`${REPO}/package.json`);
-const { webkit } = req('playwright-core');
+const playwright = req('playwright-core');
 const { createServer } = await import(pathToFileURL(req.resolve('vite')).href);
 const seed = (statSync(noteFile).isDirectory() ? readdirSync(noteFile).filter((f) => f.endsWith('.md')).sort().map((f) => [f.slice(0, -3), readFileSync(`${noteFile}/${f}`, 'utf8')]) : [['a', readFileSync(noteFile, 'utf8')]])
   .map(([id, text], order) => [id, text.startsWith('---\n') ? text : `---\nid: ${id}\nupdated: ${Date.now()}\ndeleted: false\norder: ${order}\n---\n${text}`]);
-const steps = (await import(pathToFileURL(resolve(stepsFile)).href)).default;
+const { default: steps, engine = 'webkit' } = await import(pathToFileURL(resolve(stepsFile)).href);
 mkdirSync(outDir, { recursive: true });
 
 process.chdir(REPO);
 const server = await createServer({ root: REPO, server: { port: 0 }, logLevel: 'error' }).then((s) => s.listen());
-const browser = await webkit.launch();
+const browser = await playwright[engine].launch(engine === 'chromium' && process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 // the same words and days on every machine (CI runs in en-US and UTC): the app says 내일 / 지금 and dates by the locale and clock
 const place = { locale: process.env.EVE_LOCALE ?? 'ko-KR', timezoneId: process.env.TZ };
 const ctx = await browser.newContext(PHONE
