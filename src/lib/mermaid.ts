@@ -168,7 +168,7 @@ function load(): Promise<Mermaid> {
  *  third undrawn). */
 let queue: Promise<unknown> = Promise.resolve();
 const MIN_SCALE = isMobile ? 0.6 : 0.8;
-const LANE_SCALE = 0.9;
+export const LANE_SCALE = 0.9;
 const fitToNote = (svg: string) =>
   svg.replace(/(<svg[^>]*?style="max-width: )([\d.]+)px;/, (_, head, w) => `${head}min(100%, ${w}px); width: ${w}px; min-width: ${Math.round(+w * MIN_SCALE)}px;`);
 

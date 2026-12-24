@@ -9,17 +9,30 @@ import type { Editor } from '@tiptap/core';
 import { editorWith } from './testEditor';
 import { allowFocusLoss } from './focusWatch';
 import { mermaidBoxOf } from './lanes';
-import { fromCode, type Flowchart } from './diagram';
+import { fromCode, type Flowchart, type Free } from './diagram';
 import { ui } from './ui.svelte';
 
 /** the code the drawing was last drawn from, set by the test file's stand-in for `renderMermaid` */
 export type Drawn = { code: string };
 
 // jsdom lays nothing out: each box stands at a place of its own, by its number (n3 at x 300), and each lane's head
-// by its own, so the pointer can be put on one and a ring told for which
+// by its own, so the pointer can be put on one and a ring told for which. In a chart drawn by hand a box is where the
+// picture has it, a pixel of the window a unit of the drawing
 type Place = { x: number; y: number; w: number; h: number };
 const numberOf = (id: string | null | undefined) => Number(/(\d+)$/.exec(id ?? '')?.[1] ?? NaN);
+let byHand = () => false;
+function drawnAt(g: Element): Place {
+  const shape = g.querySelector('.sl-shape')!, at = (k: string) => Number(shape.getAttribute(k));
+  const [X, Y] = g.closest('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+  const place = (x: number, y: number, w: number, h: number) => ({ x: x - X, y: y - Y, w, h });
+  if (shape.matches('rect')) return place(at('x'), at('y'), at('width'), at('height'));
+  if (shape.matches('circle')) return place(at('cx') - at('r'), at('cy') - at('r'), 2 * at('r'), 2 * at('r'));
+  const n = shape.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
+  // a diamond by its corners, a database by the rim it starts at, its width and the height of its side
+  return shape.closest('.sl-diamond') ? place(n[6], n[1], n[2] - n[6], n[5] - n[1]) : place(n[0], n[1] - 6, n[7], Number(/v([\d.]+)/.exec(shape.getAttribute('d')!)![1]) + 12);
+}
 function placeOf(el: Element): Place | null {
+  if (el.matches('g.node') && byHand()) return drawnAt(el);
   const k = el.matches('g.node') ? numberOf(mermaidBoxOf(el)) : el.matches('g.lane-head') ? numberOf((el as SVGGElement).dataset.lane) : NaN;
   if (Number.isNaN(k)) return null;
   return el.matches('g.node') ? { x: 100 * k, y: 200, w: 80, h: 40 } : { x: 100 * k, y: 20, w: 80, h: 30 };
@@ -88,6 +101,8 @@ interface Walk {
   pointer: string | null;
   /** the field the last change was typed in, while nothing else has been done */
   typedIn: Element | null;
+  /** what went wrong in the middle of something done */
+  midway: string[];
 }
 type Kind = 'edit' | 'type' | 'undo' | 'redo' | 'esc' | 'pointer';
 interface Act { kind: Kind; can: (w: Walk) => boolean; run: (w: Walk) => unknown }
@@ -107,10 +122,11 @@ const moveLane = (w: Walk) => qa<HTMLButtonElement>(w, '.layer .bar button:is([a
 
 /** what is shown picked: the boxes and lanes ringed, the line drawn picked */
 function picked(w: Walk) {
-  const rings = qa(w, '.layer .ring:not(.target)').map((r) => ({ x: parseFloat(r.style.left), y: parseFloat(r.style.top) }));
+  const rings = qa(w, '.layer .ring:not(.target)').map((r) => ['left', 'top', 'width', 'height'].map((k) => parseFloat(r.style.getPropertyValue(k))));
+  const ringed = (el: Element, by: number) => { const p = placeOf(el); return !!p && rings.some((r) => [p.x - by, p.y - by, p.w + 2 * by, p.h + 2 * by].every((v, i) => Math.abs(v - r[i]) < 1)); };
   return {
-    steps: rings.filter((r) => r.y > 100).map((r) => `n${Math.round((r.x + 4) / 100)}`).sort(),
-    lanes: rings.filter((r) => r.y < 100).map((r) => `L${Math.round((r.x + 2) / 100)}`).sort(),
+    steps: boxes(w).filter((g) => ringed(g, 4)).map((g) => mermaidBoxOf(g)!).sort(),
+    lanes: laneHeads(w).filter((h) => ringed(h, 2)).map((h) => (h as unknown as SVGGElement).dataset.lane!).sort(),
     line: q(w, '.mermaid-view path.flowchart-link.picked')?.getAttribute('data-id')?.replace(/^L_|_\d+$/g, '') ?? null,
   };
 }
@@ -138,9 +154,9 @@ const clickBox = async (w: Walk, id: string, init: MouseEventInit = {}) => { poi
 const pickedBox = (w: Walk) => { const p = picked(w); return p.steps.length === 1 && !p.lanes.length && !p.line ? p.steps[0] : null; };
 const others = (w: Walk, id: string) => boxIds(w).filter((x) => x !== id);
 const typing = (w: Walk) => document.activeElement instanceof HTMLElement && document.activeElement.matches('.layer input:not(.armed), .layer textarea');
+const pointAway = (w: Walk) => { q(w, '.mermaid-view')!.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); w.pointer = null; };
 const fromDock = async (w: Walk, label: string) => {
-  w.dom.querySelector('.mermaid-view')!.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
-  w.pointer = null;
+  pointAway(w);
   await press(q(w, `.dock button[aria-label="${label}"]`)!);
 };
 const dockMenu = async (w: Walk, dockLabel: string, item: string) => {
@@ -149,8 +165,63 @@ const dockMenu = async (w: Walk, dockLabel: string, item: string) => {
   ui.closeMenu(it);
 };
 
+const fire = (el: EventTarget, type: string, at: { x: number; y: number }, init: PointerEventInit = {}) => {
+  el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', pointerId: 1, clientX: at.x, clientY: at.y, ...init }));
+  flushSync();
+};
+const chartNow = (w: Walk) => fromCode(w.drawn.code) as Flowchart;
+/** a thing pressed and taken `by` in three goes, another finger on the glass meanwhile: the note hears nothing of it
+ *  until it is let go of, or it is let go of by Esc */
+async function drag(w: Walk, el: Element, from: { x: number; y: number }, by: [number, number], how: { esc?: boolean } & PointerEventInit = {}) {
+  const { esc, ...init } = how, before = noteChart(w), shown = w.drawn.code;
+  const to = (k: number) => ({ x: from.x + by[0] * k, y: from.y + by[1] * k });
+  fire(el, 'pointerdown', from, init);
+  if (!el.matches('.plus')) (document.activeElement as HTMLElement | null)?.blur();
+  await settle(300); // whatever waited to be written
+  const written = noteChart(w);
+  for (const k of [0.3, 0.7, 1]) { fire(window, 'pointermove', to(k), init); await settle(k === 0.7 ? 300 : 10); }
+  fire(window, 'pointermove', { x: 5, y: 5 }, { ...init, pointerId: 2 });
+  fire(window, 'pointerup', { x: 5, y: 5 }, { ...init, pointerId: 2 });
+  if (noteChart(w) !== written || (written !== before && written !== shown)) w.midway.push('the note changed before the drag was let go of');
+  if (esc) {
+    key('Escape');
+    await settle(20);
+    if (w.drawn.code !== shown) w.midway.push(`a drag let go of by Esc left the drawing\n${w.drawn.code}\nnot\n${shown}`);
+  }
+  fire(window, 'pointerup', to(1), init);
+  q(w, '.mermaid-view')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: to(1).x, clientY: to(1).y }));
+  flushSync();
+  w.pointer = null;
+}
+const middle = (el: Element) => { const p = placeOf(el)!; return { x: p.x + p.w / 2, y: p.y + p.h / 2 }; };
+const byHandCan = (w: Walk) => open(w) && !laneHeads(w).length && !q(w, '.layer .pickhint');
+const somewhere = (w: Walk): [number, number] => [pick(w, [-1, 1]) * Math.round(12 + w.r() * 200), Math.round(w.r() * 200 - 80)];
+
 /** what a person does to a flowchart: every kind of edit, and the moves between them */
 const FLOW: Record<string, Act> = {
+  'drag a box': { kind: 'edit', can: (w) => byHandCan(w) && boxIds(w).length > 0, run: (w) => { const g = boxEl(w, pick(w, boxIds(w))); return drag(w, g, middle(g), somewhere(w)); } },
+  'drag a box, let go by Esc': { kind: 'pointer', can: (w) => byHandCan(w) && !typing(w) && boxIds(w).length > 0, run: (w) => { const g = boxEl(w, pick(w, boxIds(w))); return drag(w, g, middle(g), somewhere(w), { esc: true }); } },
+  'a box pushed with ⌥ and an arrow held': { kind: 'edit', can: (w) => byHandCan(w) && !typing(w) && picked(w).steps.length > 0, run: async (w) => {
+    const k = pick(w, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+    key(k, { altKey: true });
+    for (let i = 0; i < 3; i++) { await settle(i ? 40 : 300); key(k, { altKey: true, repeat: true }); }
+  } },
+  'the + of a box dragged to empty space': { kind: 'edit', can: (w) => byHandCan(w) && boxIds(w).length > 0 && !typing(w), run: async (w) => {
+    pointAt(w, pick(w, boxIds(w)));
+    await drag(w, q(w, '.layer button.plus')!, { x: 20, y: 20 }, [600, 900]);
+  } },
+  'double-click empty space': { kind: 'edit', can: byHandCan, run: async (w) => {
+    const at = { clientX: 700 + w.r() * 100, clientY: 500 + w.r() * 100 };
+    pointAway(w);
+    await press(q(w, '.mermaid-view svg')!, at);
+    await press(q(w, '.mermaid-view svg')!, at);
+    q(w, '.mermaid-view svg')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, ...at }));
+    flushSync();
+    await settle(10);
+    const d = chartNow(w), id = pickedBox(w), s = id ? (d.at as Free | undefined)?.boxes?.[id] : undefined;
+    if (!s) w.midway.push('no box where it was double-clicked');
+  } },
+  Arrange: { kind: 'edit', can: open, run: (w) => fromDock(w, 'Arrange') },
   'add a step with the + beside a box': { kind: 'edit', can: (w) => open(w) && boxIds(w).length > 0 && !typing(w), run: async (w) => {
     pointAt(w, pick(w, boxIds(w)));
     await press(q(w, '.layer button.plus')!);
@@ -176,7 +247,7 @@ const FLOW: Record<string, Act> = {
   'delete the line': { kind: 'edit', can: (w) => !!bar(w, 'Reverse'), run: (w) => press(q(w, '.layer .bar:has(button[aria-label="Reverse"]) button[aria-label="Delete"]')!) },
   'Move its end: start': { kind: 'edit', can: (w) => !!bar(w, 'Move its end'), run: (w) => press(bar(w, 'Move its end')!) },
   'Across or Down': { kind: 'edit', can: open, run: (w) => dockMenu(w, 'More', pick(w, ['Across', 'Down'])) },
-  'add a lane from the dock': { kind: 'edit', can: open, run: (w) => dockMenu(w, 'Add', 'Lane') },
+  'add a lane from the dock': { kind: 'edit', can: (w) => open(w) && !byHand(), run: (w) => dockMenu(w, 'Add', 'Lane') },
   'pick a lane': { kind: 'edit', can: (w) => open(w) && laneHeads(w).length > 0, run: async (w) => { const h = pick(w, laneHeads(w)); await press(h.querySelector('text') ?? h); } },
   'rename the lane from its bar': { kind: 'edit', can: (w) => !!bar(w, 'Rename the lane'), run: (w) => press(bar(w, 'Rename the lane')!) },
   'move the lane': { kind: 'edit', can: (w) => moveLane(w).length > 0, run: (w) => press(pick(w, moveLane(w))) },
@@ -187,10 +258,7 @@ const FLOW: Record<string, Act> = {
     ui.closeMenu(pick(w, ui.menu?.items.filter((x) => x.run && !x.disabled) ?? []));
   } },
   'point at a box': { kind: 'pointer', can: (w) => open(w) && boxIds(w).length > 0, run: (w) => pointAt(w, pick(w, boxIds(w))) },
-  'point off the drawing': { kind: 'pointer', can: open, run: (w) => {
-    w.dom.querySelector('.mermaid-view')!.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
-    w.pointer = null;
-  } },
+  'point off the drawing': { kind: 'pointer', can: open, run: pointAway },
   Esc: { kind: 'esc', can: (w) => open(w), run: () => key('Escape') },
   'open it again': { kind: 'edit', can: (w) => !open(w), run: (w) => press(q(w, '.mermaid-view')!) },
   // ⌘Z in a name being typed is the field's own (the browser's), which jsdom has not
@@ -213,6 +281,7 @@ function wrong(w: Walk, name: string, act: Act, before: Before): string[] {
     else if (w.drawn.code !== want) out.push(`${name} left the drawing\n${w.drawn.code}\nnot\n${want}`);
   }
   if (act.kind === 'esc' && seen(w) === before.seen) out.push('Esc changed nothing that can be seen');
+  out.push(...w.midway.splice(0));
   if (open(w) && document.activeElement === w.dom) out.push(`${name} left the keyboard in the note's text with the drawing open: ⌘Z there is the note's own, which scrolls the note`);
   return out;
 }
@@ -295,7 +364,8 @@ async function walk(kind: keyof typeof KINDS, start: string, drawn: Drawn, seed:
   const ed = editorWith(`above\n\n\`\`\`mermaid\n${start}\n\`\`\`\n\nbelow`);
   const main = document.body.appendChild(document.createElement('main'));
   main.append(ed.view.dom.parentElement!);
-  const w: Walk = { ed, dom: ed.view.dom as HTMLElement, r, drawn, charts: [], at: 0, pointer: null, typedIn: null };
+  const w: Walk = { ed, dom: ed.view.dom as HTMLElement, r, drawn, charts: [], at: 0, pointer: null, typedIn: null, midway: [] };
+  byHand = () => /^\s*%% eve:(box|pen)/m.test(drawn.code);
   try {
     await settle(300);
     await press(q(w, '.mermaid-view')!);

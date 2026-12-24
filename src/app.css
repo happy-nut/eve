@@ -444,6 +444,7 @@ html.mobile .tiptap .code-lang-ask input { font-size: 16px; }
 
 .diagram-canvas:has(> svg.lanes) { padding: 16px; }
 svg.lanes { font-family: inherit; }
+.dblock.active svg.lanes { overflow: visible; } /* a thing dragged past the drawing's edge: it grows to hold it once it is let go */
 :is(svg.lanes, svg.mindmap) {
   --d-head: light-dark(#f2f4f6, #2b2e35); --d-edge: light-dark(#a1aab5, #68717d);
   --d-tint: light-dark(#e8f3ff, #1c2c45); --d-tint-line: light-dark(#b8d6ff, #2f4a73); --d-tint-text: light-dark(#1b64da, #9cc6ff);

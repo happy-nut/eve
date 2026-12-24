@@ -46,3 +46,16 @@ test('given the press, its element keeps the pointer, and letting go ends the dr
   fire('pointerup');
   expect(up).toHaveBeenCalledTimes(1);
 });
+
+test('told which pointer to follow, a second finger neither moves the drag nor ends it', () => {
+  const by = (type: string, pointerId: number) => window.dispatchEvent(new PointerEvent(type, { pointerId }));
+  const move = vi.fn(), up = vi.fn(), cancel = vi.fn();
+  followPointer({ only: 1, move, up, cancel });
+  by('pointermove', 2);
+  by('pointerup', 2);
+  by('pointercancel', 2);
+  expect([move, up, cancel].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+  by('pointermove', 1);
+  by('pointerup', 1);
+  expect([move, up, cancel].map((f) => f.mock.calls.length)).toEqual([1, 1, 0]);
+});

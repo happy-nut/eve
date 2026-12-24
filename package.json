@@ -26,6 +26,7 @@
     "e2e:forms": "node e2e/diagramForms.mjs",
     "e2e:present": "node e2e/present.mjs",
     "e2e:perf": "node e2e/perf.mjs",
+    "e2e:drag": "node e2e/drag.mjs",
     "e2e:mem": "node e2e/mem.mjs",
     "verify:map": "node .claude/skills/verify-eve/drives/run.mjs",
     "map": "node scripts/module-map.mjs",

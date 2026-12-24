@@ -9,7 +9,7 @@ const MARGIN = 20; // around all that is drawn
 const BESIDE = 60, APART = 26; // from the box a new one follows, and from any other
 
 const ends = (r: Rect): Pt => [r.x + r.w, r.y + r.h];
-function around(rects: Rect[]): Rect {
+export function around(rects: Rect[]): Rect {
   if (!rects.length) return { x: 0, y: 0, w: 0, h: 0 };
   const [x, y] = [Math.min(...rects.map((r) => r.x)), Math.min(...rects.map((r) => r.y))];
   const [x1, y1] = [Math.max(...rects.map((r) => ends(r)[0])), Math.max(...rects.map((r) => ends(r)[1]))];
@@ -60,7 +60,7 @@ export function freed(d: Flowchart): Flowchart & { at: Free } {
   const free = freeOf(d);
   if (free) return { ...d, at: placed(d, free) };
   const { steps, across: LR } = inColumns(d).scene;
-  const spot = (b: Placed): Spot => { const [x, y] = LR ? [b.m, b.c] : [b.c, b.m]; return { x: Math.round(x - b.w / 2), y: Math.round(y - b.h / 2), w: b.w, h: b.h, hue: b.hue }; };
+  const spot = (b: Placed): Spot => { const [x, y] = LR ? [b.m, b.c] : [b.c, b.m]; return { x: Math.round(x - b.w / 2), y: Math.round(y - b.h / 2), hue: b.hue }; };
   return { ...d, at: { boxes: Object.fromEntries(steps.map((b) => [b.n.id, spot(b)])), ink: [] } };
 }
 
@@ -79,6 +79,9 @@ export function arranged(d: Flowchart): Pinned | Free {
   for (const n of rest.nodes) { const s = spots[n.id]; at.boxes[n.id] = { ...s, x: s.x + was.x - now.x, y: s.y + was.y - now.y }; }
   return at;
 }
+
+/** where each box of a chart drawn by hand stands */
+export const standing = (d: Flowchart & { at: Free }): Map<string, Rect> => new Map(d.nodes.map((n) => [n.id, rectAt(n, d.at.boxes[n.id])]));
 
 export function freeLayout(d: Flowchart): Layout {
   const free = placed(d, freeOf(d) ?? { boxes: {}, ink: [] });

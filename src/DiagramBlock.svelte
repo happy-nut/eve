@@ -6,11 +6,12 @@
   import { ui, hooks, under, takingKeysOnBody, type MenuItem } from './lib/ui.svelte';
   import { letGo } from './lib/focusWatch';
   import { claimKeys, composing } from './lib/keys';
-  import { renderMermaid, themeKey } from './lib/mermaid';
+  import { LANE_SCALE, renderMermaid, themeKey } from './lib/mermaid';
   import { foldSeq, foldable, markFolds, type SeqBlock } from './lib/seqFold';
   import { spreadLabels } from './lib/edgeLabels';
   import { mermaidBoxOf } from './lib/lanes';
-  import { arranged, settled } from './lib/free';
+  import { arranged, freeLayout, freeSvg, settled } from './lib/free';
+  import { after, type Held } from './lib/hand';
   import { drawer } from './lib/charts';
   import { drawIn, flow as flowLines, focus, play, timeline } from './lib/diagramMotion';
   import { across, freeOf, fromCode, isEmpty, toCode, whyCode, type Diagram, type Flowchart } from './lib/diagram';
@@ -46,7 +47,7 @@
   const mine = $derived(d ? toCode(evesOwn(d) ? { ...d, at: settled(d) } : d) : null);
   let edited = $state(false);
   const writeBack = new WriteBack(untrack(() => mine), (c, startsChange) => onCode(c, startsChange), () => code);
-  let typedNow: Element | null = null;
+  let typedNow: object | null = null;
   $effect(() => {
     const c = mine;
     untrack(() => {
@@ -71,6 +72,12 @@
   });
   const drawn = $derived(edited && mine !== null ? mine : code);
 
+  /** the open flowchart a hand can put things anywhere on, as it is in the note */
+  const still = $derived.by(() => { void mine; const f = flow; return f && untrack(() => (!f.lanes?.length && evesOwn(f) ? $state.snapshot(f) : null)); });
+  let hand = $state.raw<Held | null>(null);
+  const seen = $derived(still && hand ? after(still, hand.gesture) : still);
+  const layout = $derived(seen && freeOf(seen) ? freeLayout(seen) : null);
+
   let svg = $state(''), error = $state(''), seq = 0, drawTimer: ReturnType<typeof setTimeout> | undefined;
   let theme = $state(themeKey());
   let folds = $state<ReadonlySet<string>>(new Set());
@@ -80,6 +87,12 @@
     void theme;
     clearTimeout(drawTimer);
     const n = ++seq;
+    if (layout) {
+      svg = freeSvg(layout, LANE_SCALE, hand?.frame);
+      error = ''; shown = []; drawnFolds = f;
+      onError(false);
+      return;
+    }
     drawTimer = setTimeout(async () => {
       let view = foldSeq(c, f);
       let out = await renderMermaid(view.code);
@@ -372,7 +385,8 @@
       el.style.width = `${n.w * zoom}px`; el.style.height = `${n.h * zoom}px`;
     } else el.style.zoom = String(zoom);
   }
-  $effect(() => { void svg; void zoom; void full; tick().then(size); });
+  let standing = $state(''); // the drawing, once it is in the page and at its size
+  $effect(() => { const s = svg; void zoom; void full; tick().then(() => { size(); standing = s; }); });
   function fit() {
     freezeHtmlWidth();
     const n = natural();
@@ -451,7 +465,7 @@
       {/each}
     </div>
   {/if}
-  {#if flow && canvas && svg && !error}<FlowEditor bind:this={flowEd} {flow} host={canvas} version={svg} pickOnOpen={pick} />{/if}
+  {#if flow && canvas && svg && !error}<FlowEditor bind:this={flowEd} {flow} {layout} loose={!!still} bind:hand onheld={(key) => (typedNow = key)} host={canvas} version={standing} pickOnOpen={pick} />{/if}
   {#if chart && canvas && svg && !error}<ChartEditor bind:this={chartEd} d={chart} host={canvas} version={svg} {pick} {pickField} />{/if}
   {#if !error && svg}
     <div class="dock" class:on={active || codeShown} role="toolbar" aria-label="Diagram tools">

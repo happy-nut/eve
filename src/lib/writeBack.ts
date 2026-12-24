@@ -10,7 +10,7 @@ export class WriteBack {
   private seen: string | null;
   private waiting: string | null = null;
   private written: string | null = null;
-  private typing: Element | null = null;
+  private typing: object | null = null;
   private starts = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -19,8 +19,8 @@ export class WriteBack {
   }
 
   /** the drawing now reads as `drawn`; true when that is an edit, which is written back unless the code moves first.
-   *  `typedInto` is the field typing in made it: more typed there goes on with the same change */
-  drawn(drawn: string | null, typedInto: Element | null = null): boolean {
+   *  `typedInto` is the field typing in made it, or the key held down: more of it goes on with the same change */
+  drawn(drawn: string | null, typedInto: object | null = null): boolean {
     if (drawn === null || drawn === this.seen) return false;
     if (typedInto === null || typedInto !== this.typing) {
       this.writeWaiting();

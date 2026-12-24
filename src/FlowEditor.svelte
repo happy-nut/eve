@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { across, freshId, type Flowchart, type FlowEdge, type Line, type Shape } from './lib/diagram';
+  import { across, freshId, type Flowchart, type FlowEdge, type Line, type Pt, type Shape } from './lib/diagram';
   import { ui, under } from './lib/ui.svelte';
   import { letGo } from './lib/focusWatch';
   import { claimKeys } from './lib/keys';
@@ -9,9 +9,20 @@
   import { floatAt } from './lib/popup';
   import { mermaidBoxOf } from './lib/lanes';
   import { followPointer } from './lib/followPointer';
+  import { around, freed, standing, type Layout } from './lib/free';
+  import { after, levelled, snapped, type Gesture, type Held } from './lib/hand';
+  import type { Rect } from './lib/routes';
 
-  let { flow, host, version, pickOnOpen = null }: {
+  let { flow, layout, loose, hand = $bindable(), onheld, host, version, pickOnOpen = null }: {
     flow: Flowchart; host: HTMLElement; version: string;
+    /** where everything is, in a chart drawn by hand */
+    layout: Layout | null;
+    /** its boxes can be put anywhere */
+    loose: boolean;
+    /** the gesture going on */
+    hand: Held | null;
+    /** the change just made is one a key held down goes on with */
+    onheld: (key: object) => void;
     pickOnOpen?: string | null;
   } = $props();
 
@@ -24,7 +35,7 @@
     el.addEventListener('input', fit);
     return () => el.removeEventListener('input', fit);
   };
-  let boxes = $state<Box[]>([]);
+  let boxes = $state.raw<Box[]>([]);
   let sel = $state<{ node: string } | { nodes: string[] } | { edge: number; x: number; y: number } | { lane: string } | null>(untrack(() => (pickOnOpen ? { node: pickOnOpen } : null)));
   let laneHeads = $state<Box[]>([]);
   let laneAreas = $state<Box[]>([]);
@@ -46,7 +57,7 @@
   const isArmedField = (a: Element) => a instanceof HTMLInputElement && a.classList.contains('armed');
   const focusAndSelect = (el: HTMLInputElement | HTMLTextAreaElement | null | undefined) => { el?.focus({ preventScroll: true }); el?.select(); };
   $effect(() => { if (sel && !editing && !laneEditing) untrack(releaseKeys); });
-  const armed = $derived(!isMobile && !editing && !laneEditing && !drag && !moving && !linking && moveEnd === null && sel && ('node' in sel || 'lane' in sel) ? sel : null);
+  const armed = $derived(!isMobile && !editing && !laneEditing && !drag && !moving && !hand && !linking && moveEnd === null && sel && ('node' in sel || 'lane' in sel) ? sel : null);
   type Armed = NonNullable<typeof armed>;
   let armedFor = '';
   const armedKey = (a: Armed | null) => (!a ? '' : 'node' in a ? `n:${a.node}` : `l:${a.lane}`);
@@ -76,8 +87,23 @@
   const boxOf = (id: string | null) => boxes.find((b) => b.id === id) ?? null;
   const drawnEdges = () => flow.edges.map((e, i) => ({ e, i })).filter(({ e }) => flow.nodes.some((n) => n.id === e.from) && flow.nodes.some((n) => n.id === e.to));
 
+  /** the drawing in the layer: its point `at` stands `left`, `top` there, and a unit of it is `scale` pixels */
+  interface Sheet { at: Pt; frame: Rect; left: number; top: number; scale: number }
+  function sheetNow(): Sheet | null {
+    const pic = host.firstElementChild, [x, y, w, h] = pic?.getAttribute('viewBox')?.split(/[ ,]+/).map(Number) ?? [];
+    if (!pic || !layer || !w) return null;
+    const r = pic.getBoundingClientRect(), o = layer.getBoundingClientRect();
+    return { at: [x, y], frame: { x, y, w, h }, left: r.left - o.left, top: r.top - o.top, scale: r.width / w || 1 };
+  }
+  const inLayer = (s: Sheet, [x, y]: Pt) => ({ x: s.left + (x - s.at[0]) * s.scale, y: s.top + (y - s.at[1]) * s.scale });
+  function onSheet(s: Sheet, e: { clientX: number; clientY: number }): Pt {
+    const o = layer.getBoundingClientRect();
+    return [s.at[0] + (e.clientX - o.left - s.left) / s.scale, s.at[1] + (e.clientY - o.top - s.top) / s.scale];
+  }
+
   function measure() {
     if (!layer) return;
+    if (layout) return measureLayout(layout);
     const o = layer.getBoundingClientRect();
     laneHeads = [...host.querySelectorAll<SVGGElement>('g.lane-head')].flatMap((g) => {
       const id = g.dataset.lane, r = g.getBoundingClientRect();
@@ -94,6 +120,19 @@
     const lines = [...host.querySelectorAll<SVGPathElement>('path.flowchart-link')];
     linePts = sampleLines(lines, o);
     addHitPaths(lines);
+    if (pendingReveal && boxOf(pendingReveal)) scrollIntoCard(pendingReveal);
+  }
+  function measureLayout(l: Layout) {
+    const s = sheetNow();
+    if (!s) return;
+    boxes = [...l.boxes].map(([id, r]) => ({ id, ...inLayer(s, [r.x, r.y]), w: r.w * s.scale, h: r.h * s.scale }));
+    if (hand) return;
+    laneHeads = laneAreas = [];
+    linePts = l.scene.lines.flatMap(({ e, pts }) => pts.slice(1).flatMap(([x1, y1], i) => {
+      const [x0, y0] = pts[i], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8) || 1;
+      return Array.from({ length: n }, (_, k) => ({ ...inLayer(s, [x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]), from: e.from, to: e.to }));
+    }));
+    addHitPaths([...host.querySelectorAll<SVGPathElement>('path.flowchart-link')]);
     if (pendingReveal && boxOf(pendingReveal)) scrollIntoCard(pendingReveal);
   }
   function sampleLines(lines: SVGPathElement[], o: DOMRect) {
@@ -131,12 +170,12 @@
     watched = pic;
     if (pic) ro.observe(pic);
   }
-  $effect(() => { void version; tick().then(observePicture); });
+  $effect(() => { void version; if (!hand) tick().then(observePicture); });
   onMount(() => {
     ro.observe(host);
     host.addEventListener('scroll', measure, { passive: true });
     const unclaim = claimKeys('global', { '*': onKey }, { capture: true });
-    return () => { ro.disconnect(); host.removeEventListener('scroll', measure); unclaim(); host.scrollLeft = 0; };
+    return () => { ro.disconnect(); host.removeEventListener('scroll', measure); unclaim(); dropHand(); host.scrollLeft = 0; };
   });
 
   function addAfter(from: string | null, { inLane, intoLine = false }: { inLane?: string; intoLine?: boolean } = {}) {
@@ -155,6 +194,15 @@
     startEdit(id);
   }
   let pendingAt = $state({ x: 0, y: 0 });
+  /** a new box with its middle at `at`, joined to `from`, its name being typed */
+  function putAt(at: Pt, from?: string) {
+    const id = freshId('n', flow.nodes), s = sheetNow();
+    keep({ on: 'put', node: { id, label: newStepLabel(), shape: 'round' }, at, from });
+    sel = { node: id };
+    if (s) pendingAt = inLayer(s, at);
+    editing = null;
+    startEdit(id);
+  }
   function join(from: string, to: string) {
     if (from === to || flow.edges.some((e) => e.from === from && e.to === to)) return;
     flow.edges.push({ from, to, label: '', line: 'solid' });
@@ -224,6 +272,7 @@
     if (by) { host.scrollLeft += by; measure(); }
   }
   export function backOut(): boolean {
+    if (hand) { dropHand(); return true; }
     if (editing) { cancelEdit(); return true; }
     if (laneEditing) { cancelLane(); return true; }
     if (linking || moveEnd !== null || sel) { linking = null; moveEnd = null; sel = null; return true; }
@@ -341,9 +390,9 @@
     ]);
   }
 
-  function onHostClick(e: MouseEvent) {
+  const onHostClick = (e: MouseEvent) => clickOn(e, e.target as Element);
+  function clickOn(e: MouseEvent, t: Element) {
     if (drag || swallowClick) return;
-    const t = e.target as Element;
     const g = t.closest('g.node');
     const head = t.closest('g.lane-head') as SVGGElement | null;
     if (head && !linking && !g) clickLaneHead(head);
@@ -402,7 +451,9 @@
     if (g) { const id = mermaidBoxOf(g); if (id) startEdit(id); }
     else if (isMobile) return;
     else if ((e.target as Element).closest('g.lane-head')) return;
-    else if (!(e.target as Element).closest('path.hit, g.edgeLabel')) addAfter(null, { inLane: ((e.target as Element).closest('g.lane') as SVGGElement | null)?.dataset.lane || undefined });
+    else if ((e.target as Element).closest('path.hit, g.edgeLabel')) return;
+    else if (loose) { const s = sheetNow(); if (s) putAt(onSheet(s, e)); }
+    else addAfter(null, { inLane: ((e.target as Element).closest('g.lane') as SVGGElement | null)?.dataset.lane || undefined });
   }
   function onHostLeave(e: PointerEvent) { if (e.pointerType === 'mouse' && !drag) hover = null; }
   function onHostMove(e: PointerEvent) {
@@ -417,10 +468,11 @@
     if (e.button !== 0 || linking || drag || moving) return;
     const g = (e.target as Element).closest('g.node');
     const id = g ? mermaidBoxOf(g) : null;
-    if (!id || editing === id) return;
+    if (!id || (editing === id && !loose)) return;
     const finger = e.pointerType !== 'mouse';
     if (finger && !(sel && 'node' in sel && sel.node === id)) return;
-    if (!flow.lanes?.length) return wireFrom(e, id, finger);
+    if (loose) return moveFrom(e, id);
+    if (!flow.lanes?.length) return;
     const o = layer.getBoundingClientRect();
     const x0 = e.clientX, y0 = e.clientY;
     let started = false;
@@ -446,47 +498,109 @@
     };
     const off = followPointer({ move: (ev) => move(ev.clientX, ev.clientY), up: () => end(false), cancel: () => end(true), holdPageScroll: finger });
   }
-  function wireFrom(e: PointerEvent, id: string, finger: boolean) {
-    const x0 = e.clientX, y0 = e.clientY;
-    const pMove = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
-      off();
-      if (editing) commitEdit();
-      wire(id, x0, y0, finger, null);
-      swallowClick = true;
+  const FAR = 4, NEAR = 6, PUSH = 8; // a press becomes a drag, a box takes another's edge or middle, ⌥ and an arrow
+  /** changes the chart to what `g` makes of it, at once and as one change */
+  function keep(g: Gesture) { Object.assign(flow, after($state.snapshot(flow), g)); }
+  let dropHand = () => {}, held = false;
+  /** a press followed: once the pointer has gone FAR it is the gesture `gestureAt` makes of where the pointer is and how
+   *  far it went, drawn as it goes and `kept` when it is let go; Esc, or the pointer taken away, leaves the chart as it was */
+  function take(e: PointerEvent, { begun, gestureAt, kept }: { begun: () => void; gestureAt: (at: Pt, by: Pt, e: PointerEvent, s: Sheet) => Gesture; kept: (g: Gesture) => void }) {
+    const s0 = sheetNow();
+    if (!s0 || held) return;
+    const from = onSheet(s0, e);
+    let last = e, over = false;
+    const draw = () => {
+      const s = sheetNow();
+      if (!s) return;
+      const at = onSheet(s, last);
+      hand = { gesture: gestureAt(at, [at[0] - from[0], at[1] - from[1]], last, s), frame: s0.frame };
     };
-    const off = followPointer({ move: pMove, up: () => {}, holdPageScroll: finger });
+    const scroll = scrollAtEdges(() => { if (hand) draw(); });
+    held = true;
+    dropHand = () => { over = true; hand = null; scroll.stop(); };
+    const up = () => {
+      const g = hand?.gesture;
+      dropHand();
+      held = false;
+      dropHand = () => {};
+      return g;
+    };
+    const swallow = () => { swallowClick = true; setTimeout(() => (swallowClick = false)); };
+    followPointer({
+      only: e.pointerId, holdPageScroll: e.pointerType !== 'mouse',
+      move: (ev) => {
+        if (over || (!hand && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < FAR)) return;
+        if (!hand) { if (editing) commitEdit(); hover = null; begun(); }
+        last = ev;
+        scroll.to(ev);
+        draw();
+      },
+      up: () => { const dropped = over, g = up(); if (g || dropped) swallow(); if (g) kept(g); },
+      cancel: up,
+    });
   }
-  let marquee = $state<{ x0: number; y0: number; x: number; y: number } | null>(null);
+  function moveFrom(e: PointerEvent, id: string) {
+    const ids = sel && 'nodes' in sel && sel.nodes.includes(id) ? sel.nodes : [id];
+    let mine: Rect, others: Rect[];
+    take(e, {
+      begun: () => {
+        const at = standing(freed($state.snapshot(flow)));
+        mine = around(ids.flatMap((x) => at.get(x) ?? []));
+        others = [...at].filter(([x]) => !ids.includes(x)).map(([, r]) => r);
+        sel = ids.length > 1 ? { nodes: ids } : { node: id };
+      },
+      gestureAt: (_, by, ev, s) => {
+        const way = ev.shiftKey ? levelled(by) : by, to = ev.metaKey || ev.ctrlKey ? way : snapped(mine, others, way, NEAR / s.scale);
+        return { on: 'move', boxes: ids, by: ev.shiftKey ? [way[0] && to[0], way[1] && to[1]] : to };
+      },
+      kept: keep,
+    });
+  }
+  const WAYS: Record<string, Pt> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  let pushing = {};
+  function push(e: KeyboardEvent, ids: string[]) {
+    if (!e.repeat) pushing = {};
+    onheld(pushing);
+    keep({ on: 'move', boxes: ids, by: WAYS[e.key].map((v) => v * PUSH) as Pt });
+  }
+  const sweep = $derived(hand?.gesture.on === 'across' ? swept(hand.gesture) : null);
   function onSpaceDown(e: PointerEvent) {
     if (e.button !== 0 || e.pointerType !== 'mouse' || linking || moveEnd !== null || drag || moving) return;
     if ((e.target as Element).closest('g.node, path.hit, g.edgeLabel, g.lane-head')) return;
     if (host.closest('.dblock.full') && !e.shiftKey) return;
-    const o = layer.getBoundingClientRect(), x0 = e.clientX - o.left, y0 = e.clientY - o.top;
-    const pMove = (ev: PointerEvent) => {
-      const x = ev.clientX - o.left, y = ev.clientY - o.top;
-      if (!marquee && Math.hypot(x - x0, y - y0) < 6) return;
-      if (!marquee) { if (editing) commitEdit(); sel = null; }
-      marquee = { x0, y0, x, y };
-    };
-    const pUp = () => {
-      off();
-      const m = marquee;
-      marquee = null;
-      if (!m) return;
-      swallowClick = true;
-      setTimeout(() => (swallowClick = false));
-      const [l, r, t, b] = [Math.min(m.x0, m.x), Math.max(m.x0, m.x), Math.min(m.y0, m.y), Math.max(m.y0, m.y)];
-      const ids = boxes.filter((x) => x.x < r && x.x + x.w > l && x.y < b && x.y + x.h > t).map((x) => x.id);
-      sel = ids.length > 1 ? { nodes: ids } : ids.length ? { node: ids[0] } : null;
-      if (sel) letGo();
-    };
-    const off = followPointer({ move: pMove, up: pUp });
+    take(e, {
+      begun: () => (sel = null),
+      gestureAt: (at, by) => ({ on: 'across', from: [at[0] - by[0], at[1] - by[1]], to: at }),
+      kept: (g) => {
+        const r = g.on === 'across' && swept(g);
+        if (!r) return;
+        const ids = boxes.filter((x) => x.x < r.x + r.w && x.x + x.w > r.x && x.y < r.y + r.h && x.y + x.h > r.y).map((x) => x.id);
+        sel = ids.length > 1 ? { nodes: ids } : ids.length ? { node: ids[0] } : null;
+        if (sel) letGo();
+      },
+    });
   }
+  /** the part of the layer a selection box covers */
+  function swept({ from, to }: { from: Pt; to: Pt }): Rect | null {
+    const s = sheetNow();
+    if (!s) return null;
+    const a = inLayer(s, from), b = inLayer(s, to);
+    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+  }
+  const nodeAt = (cx: number, cy: number) => document.elementsFromPoint(cx, cy).find((el) => host.contains(el) && el.closest('g.node'))?.closest('g.node') ?? null;
   function boxAt(cx: number, cy: number) {
-    const under = document.elementsFromPoint(cx, cy).find((el) => host.contains(el) && el.closest('g.node'));
-    return under ? mermaidBoxOf(under.closest('g.node')!) : null;
+    const under = nodeAt(cx, cy);
+    return under ? mermaidBoxOf(under) : null;
   }
+  /** the frame on a picked box, for a finger: it stays while the picture under it is drawn anew, where a touch on a part
+   *  of the picture that is gone would reach nothing more */
+  const grip = (id: string) => (el: HTMLElement) => {
+    const down = (e: PointerEvent) => { if (loose && e.button === 0 && !linking && !drag) moveFrom(e, id); };
+    const click = (e: MouseEvent) => { const g = nodeAt(e.clientX, e.clientY) ?? [...host.querySelectorAll('g.node')].find((x) => mermaidBoxOf(x) === id); if (g) clickOn(e, g); };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('click', click);
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('click', click); };
+  };
   $effect(() => {
     host.addEventListener('pointerdown', onBoxDown);
     host.addEventListener('pointerdown', onSpaceDown);
@@ -506,6 +620,22 @@
     el.addEventListener('touchmove', stop, { passive: false });
     return () => { el.removeEventListener('touchstart', stop); el.removeEventListener('touchmove', stop); };
   };
+  const EDGE = 28, SCROLL_STEP = 14;
+  const PLUS_REACH = 24; // the + let go of nearer than this to where it was is a click on it
+  /** the pointer held at an edge of the card scrolls the drawing under it (up and down on the whole screen only: in a
+   *  note the card is as high as the drawing), `gone` after each step */
+  function scrollAtEdges(gone: () => void) {
+    let at: { clientX: number; clientY: number } | null = null;
+    const step = (v: number, lo: number, hi: number) => (v < lo + EDGE ? -SCROLL_STEP : v > hi - EDGE ? SCROLL_STEP : 0);
+    const spin = setInterval(() => {
+      if (!at) return;
+      const r = host.getBoundingClientRect(), { scrollLeft, scrollTop } = host;
+      host.scrollLeft += step(at.clientX, r.left, r.right);
+      if (host.closest('.dblock.full')) host.scrollTop += step(at.clientY, r.top, r.bottom);
+      if (host.scrollLeft !== scrollLeft || host.scrollTop !== scrollTop) gone();
+    }, 30);
+    return { to: (e: { clientX: number; clientY: number }) => { at = e; }, stop: () => clearInterval(spin) };
+  }
   function handleDown(e: PointerEvent, from: string) {
     e.preventDefault();
     e.stopPropagation();
@@ -515,39 +645,35 @@
   function wire(from: string, cx0: number, cy0: number, finger: boolean, onTap: (() => void) | null) {
     const o = layer.getBoundingClientRect();
     drag = { from, x0: cx0 - o.left, y0: cy0 - o.top, x: cx0 - o.left, y: cy0 - o.top, moved: !onTap };
-    const card = () => host.getBoundingClientRect();
-    let lastX = cx0;
-    const spin = setInterval(() => {
-      if (!drag) return;
-      const r = card();
-      const by = lastX < r.left + 28 ? -14 : lastX > r.right - 28 ? 14 : 0;
-      if (by) { host.scrollLeft += by; measure(); }
-    }, 30);
+    const scroll = scrollAtEdges(measure);
     const move = (cx: number, cy: number) => {
       if (!drag) return;
-      lastX = cx;
+      scroll.to({ clientX: cx, clientY: cy });
       const x = cx - o.left, y = cy - o.top;
       drag = { ...drag, x, y, moved: drag.moved || Math.hypot(x - drag.x0, y - drag.y0) > 6 };
       hover = boxAt(cx, cy);
     };
     const end = (cx: number, cy: number, cancelled = false) => {
       off();
-      clearInterval(spin);
+      scroll.stop();
       const d = drag;
       drag = null;
       if (!d || cancelled) return;
       const to = boxAt(cx, cy);
-      const r = card();
+      const r = host.getBoundingClientRect();
       const outside = cx < r.left + 6 || cx > r.right - 6 || cy < r.top || cy > r.bottom;
       if (!onTap) setTimeout(() => (swallowClick = false));
       if (d.moved && !to && outside) return;
-      if (!d.moved || !to) onTap?.();
-      else join(d.from, to);
+      const s = sheetNow();
+      if (to && d.moved) join(d.from, to);
+      else if (loose && s && Math.hypot(d.x - d.x0, d.y - d.y0) > PLUS_REACH) putAt(onSheet(s, { clientX: cx, clientY: cy }), d.from);
+      else onTap?.();
     };
     const off = followPointer({ move: (ev) => move(ev.clientX, ev.clientY), up: (ev) => end(ev.clientX, ev.clientY), cancel: () => end(0, 0, true), holdPageScroll: finger });
   }
 
   function onKey(e: KeyboardEvent) {
+    if (hand) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dropHand(); } return; }
     if ((linking || moveEnd !== null) && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); linking = null; moveEnd = null; return; }
     if (editing || laneEditing || !sel) return;
     if (!isForThisDiagram(e.target as Element)) return;
@@ -563,7 +689,8 @@
     // ⌥ and a digit, by the key (⌥1 is "¡" on a Mac): the boxes picked come up at that press, ⌥0 as the arrows go
     const digit = e.altKey && !e.metaKey && !e.ctrlKey && /^Digit(\d)$/.exec(e.code);
     if (digit && ('node' in sel || 'nodes' in sel)) { e.preventDefault(); e.stopPropagation(); setStep('node' in sel ? [sel.node] : sel.nodes, +digit[1]); return; }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sel = null; }
+    if (loose && e.altKey && !e.metaKey && !e.ctrlKey && e.key in WAYS && ('node' in sel || 'nodes' in sel)) { e.preventDefault(); e.stopPropagation(); push(e, 'node' in sel ? [sel.node] : sel.nodes); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sel = null; }
     else if ('nodes' in sel) { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); dropNodes(sel.nodes); } }
     else if ('lane' in sel && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); e.stopPropagation(); void dropLane(sel.lane); }
     else if ('lane' in sel) { if (e.key === 'Enter') { e.preventDefault(); startLaneEdit(sel.lane); } }
@@ -622,6 +749,7 @@
     if (now === was) return;
     readFrom = now;
     untrack(() => {
+      dropHand();
       sel = sel && pickedIn(now, sel, was);
       moveEnd = moveEnd === null ? null : sameLine(now, moveEnd, was);
       const node = now.nodes.find((n) => n.id === editing), lane = now.lanes?.find((l) => l.id === laneEditing);
@@ -695,7 +823,7 @@
   }
   let grown = 0, basePad = 0;
   function fitBars() {
-    if (!layer) return;
+    if (!layer || hand) return;
     const low = Math.max(0, ...[...layer.querySelectorAll<HTMLElement>(':scope > .bar')].map((b) => b.offsetTop + b.offsetHeight + 4));
     const need = Math.max(0, Math.ceil(low - (layer.clientHeight - grown)));
     if (need === grown) return;
@@ -703,7 +831,7 @@
     grown = need;
     host.style.paddingBottom = need ? `${basePad + need}px` : '';
   }
-  $effect(() => { void sel; void editing; void version; void boxes; void shapesOpen; void linking; void drag; tick().then(fitBars); });
+  $effect(() => { void sel; void editing; void version; void boxes; void shapesOpen; void linking; void drag; void hand; tick().then(fitBars); });
   onMount(() => () => { if (grown) host.style.paddingBottom = ''; });
   $effect(() => {
     void version;
@@ -717,6 +845,7 @@
     return [...ids].map(boxOf).filter((b): b is Box => !!b);
   }
   const handles = $derived.by(boxesWithPlus);
+  const pickedBoxes = $derived((sel && 'node' in sel ? [sel.node] : sel && 'nodes' in sel ? sel.nodes : []).map(boxOf).filter((b): b is Box => !!b));
 </script>
 
 {#snippet order(ids: string[], at: number | 'mixed')}
@@ -728,15 +857,12 @@
 {/snippet}
 
 <div class="layer" bind:this={layer}>
-  {#if sel && 'node' in sel && selBox}
-    <div class="ring" style:left={`${selBox.x - 4}px`} style:top={`${selBox.y - 4}px`} style:width={`${selBox.w + 8}px`} style:height={`${selBox.h + 8}px`}></div>
-  {/if}
+  {#each pickedBoxes as b (b.id)}
+    <div class="ring" class:hold={loose} style:left={`${b.x - 4}px`} style:top={`${b.y - 4}px`} style:width={`${b.w + 8}px`} style:height={`${b.h + 8}px`} {@attach grip(b.id)}></div>
+  {/each}
   {#if sel && 'nodes' in sel}
-    {@const picked = sel.nodes.map(boxOf).filter((b): b is Box => !!b)}
-    {#each picked as b (b.id)}
-      <div class="ring" style:left={`${b.x - 4}px`} style:top={`${b.y - 4}px`} style:width={`${b.w + 8}px`} style:height={`${b.h + 8}px`}></div>
-    {/each}
-    {#if picked.length}
+    {@const picked = pickedBoxes}
+    {#if picked.length && !hand}
       {@const ids = sel.nodes}
       {@const at = barAt((Math.min(...picked.map((b) => b.x)) + Math.max(...picked.map((b) => b.x + b.w))) / 2, Math.min(...picked.map((b) => b.y)), Math.max(...picked.map((b) => b.y + b.h)), flow.lanes?.length ? 350 : 270)}
       <div class="bar" style:left={`${at.left}px`} style:top={`${at.top}px`}>
@@ -748,8 +874,8 @@
       </div>
     {/if}
   {/if}
-  {#if marquee}
-    <div class="marquee" style:left={`${Math.min(marquee.x0, marquee.x)}px`} style:top={`${Math.min(marquee.y0, marquee.y)}px`} style:width={`${Math.abs(marquee.x - marquee.x0)}px`} style:height={`${Math.abs(marquee.y - marquee.y0)}px`}></div>
+  {#if sweep}
+    <div class="marquee" style:left={`${sweep.x}px`} style:top={`${sweep.y}px`} style:width={`${sweep.w}px`} style:height={`${sweep.h}px`}></div>
   {/if}
   {#if hover && boxOf(hover) && drag && hover !== drag.from}
     {@const b = boxOf(hover)!}
@@ -790,7 +916,7 @@
     <div class="pickhint">{isMobile ? `Tap the box to ${linking ? 'connect' : 'move the end'} to · tap elsewhere to cancel` : `Click the box to ${linking ? 'connect' : 'move the end'} to · Esc or a click elsewhere cancels`}</div>
   {/if}
 
-  {#each moving ? [] : handles as b (b.id)}
+  {#each moving || hand ? [] : handles as b (b.id)}
     {@const p = plusAt(b)}
     <button class="plus" type="button" aria-label="Add a step after this, or drag onto another box to connect" title="Click: next step · Drag: connect"
       style:left={`${p.x - 11}px`} style:top={`${p.y - 11}px`} onpointerdown={(e) => handleDown(e, b.id)} {@attach holdTouch}
@@ -821,7 +947,7 @@
     <div class="ghost" style:left={`${moving.x}px`} style:top={`${moving.y}px`}>{flow.nodes.find((n) => n.id === moving?.id)?.label ?? ''}</div>
   {/if}
 
-  {#if selNode && selBox && !drag && !linking && !moving}
+  {#if selNode && selBox && !drag && !linking && !moving && !hand}
     {@const at = barAt(selBox.x + selBox.w / 2, selBox.y, selBox.y + selBox.h + (across(flow) ? 0 : isMobile ? 34 : 26), isMobile ? 290 : 580, selNode.id)}
     {@const current = SHAPES.find(([sh]) => sh === selNode.shape) ?? SHAPES[0]}
     <div class="bar" style:left={`${at.left}px`} style:top={`${at.top}px`}>
@@ -881,7 +1007,8 @@
   .layer { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-block-ui); }
   .layer > * { pointer-events: auto; }
   .ring { position: absolute; border-radius: 14px; box-shadow: 0 0 0 2px var(--accent); pointer-events: none; }
-.ring.target { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); }
+  :global(html.mobile) .ring.hold { pointer-events: auto; touch-action: none; }
+  .ring.target { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); }
   .ring.pick { box-shadow: 0 0 0 2px var(--accent-soft); }
   .pickhint {
     position: absolute; left: 50%; bottom: 8px; translate: -50% 0; padding: 6px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none;

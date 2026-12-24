@@ -98,18 +98,39 @@ try {
   assert.ok(field.width >= 140 && field.height >= 34, `the label's field has room for words and its second line (${Math.round(field.width)}×${Math.round(field.height)})`);
   await page.keyboard.press('Enter');
   await settle(page);
-  // the box itself dragged onto another joins them too: the + was a small thing to find and hold
+  // the box itself dragged moves it, its lines with it as it goes; dropped on another it only stands there
   {
-    const from = await boxAt(page, 'Draft'), to = await boxAt(page, 'Done');
+    const lines = () => page.locator('.tiptap .mermaid-view path.flowchart-link').count();
+    const from = await boxAt(page, 'Draft'), others = [await boxAt(page, 'Done'), await boxAt(page, 'Write')], before = await lines();
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
+    await page.mouse.move(from.x + 30, from.y + 90, { steps: 10 });
+    await page.waitForFunction((y) => { const r = [...document.querySelectorAll('.tiptap .mermaid-view g.node')].find((g) => g.textContent === 'Draft').getBoundingClientRect(); return r.top + r.height / 2 > y + 70; }, from.y);
+    assert.equal(await page.locator('.layer svg.wire').count(), 0, 'no line is drawn from it');
+    const text = await md(page);
+    await page.mouse.up();
+    await page.waitForSelector('.layer .bar');
+    await settle(page);
+    assert.doesNotMatch(text, /eve:box/, 'the note hears of it once it is let go');
+    assert.match(await md(page), /%% eve:box n1 c\d+ -?\d+,-?\d+/, 'where it was put is in the note');
+    assert.equal(await lines(), before, 'and nothing is joined to anything');
+    const now = [await boxAt(page, 'Done'), await boxAt(page, 'Write')];
+    assert.ok(Math.abs((now[1].x - now[0].x) - (others[1].x - others[0].x)) < 2 && Math.abs((now[1].y - now[0].y) - (others[1].y - others[0].y)) < 2, 'no other box moved');
+    assert.equal(await page.locator('.tiptap input.rename').count(), 0, 'letting go types in nothing');
+  }
+  // its + dragged onto another box joins them
+  {
+    const from = await boxAt(page, 'Draft'), to = await boxAt(page, 'Done');
+    const plus = await page.locator('.layer .plus').first().boundingBox(); // Draft's, still picked
+    assert.ok(Math.hypot(plus.x + plus.width / 2 - from.x, plus.y + plus.height / 2 - from.y) < 80, 'the + is by the box moved');
+    await page.mouse.move(plus.x + plus.width / 2, plus.y + plus.height / 2);
+    await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 10 });
-    assert.equal(await page.locator('.layer svg.wire').count(), 1, 'a line follows the box dragged');
+    assert.equal(await page.locator('.layer svg.wire').count(), 1, 'a line follows the pointer');
     await page.mouse.up();
     await page.waitForSelector('.layer .bar .edge-label');
     await settle(page);
-    assert.match(await md(page), /n1 --> n3\n/, 'the box dragged onto Done is joined to it');
-    assert.equal(await page.locator('.tiptap input.rename').count(), 0, 'letting go types in nothing');
+    assert.match(await md(page), /n1 --> n3\n/, 'the + dragged onto Done joins the two');
   }
   at = await boxAt(page, 'Write');
   await page.mouse.click(at.x, at.y);

@@ -3,9 +3,10 @@
 // part hidden (a line without its head, a box never back). Here seeded random charts are drawn and walked, and the
 // rules checked on each; a new kind of line or a new motion is added to `chart` / `turns`, a new rule to `wrong`.
 import { describe, expect, it, vi } from 'vitest';
-import type { Flowchart, FlowNode, Free, Pt } from './diagram';
+import { freeOf, fromCode, toCode, type Flowchart, type FlowNode, type Free, type Pt } from './diagram';
 import { laneSvg } from './lanes';
-import { freeLayout, freeSvg } from './free';
+import { freed, freeLayout, freeSvg, settled } from './free';
+import { after } from './hand';
 import { DRAWING, drawIn, stepper } from './diagramMotion';
 import { chartHtml } from './charts';
 
@@ -222,6 +223,23 @@ describe('a chart drawn by hand is drawn whole', () => {
       if (bad.length) fails.push(`seed ${seed} (${d.dir}): ${bad.join('; ')}`);
     }
     expect(fails.slice(0, 15)).toEqual([]);
+  });
+  it('a box moved again and again, frame by frame: drawn at each as the note draws it once it is let go, and no other box moved', () => {
+    const fails: string[] = [], drawn = (d: Flowchart) => freeSvg(freeLayout(d)).replaceAll(/\bsl\d+(?=["-])/g, 'sl');
+    for (let seed = 1; seed <= 60 && !fails.length; seed++) {
+      const r = rng(seed);
+      let d = r() < 0.5 ? freeChart(r) : plainChart(r);
+      for (let drag = 0; drag < 4; drag++) {
+        const id = d.nodes[Math.floor(r() * d.nodes.length)].id, was = freeLayout(freed(d)).boxes, to: Pt = [Math.floor(r() * 500) - 250, Math.floor(r() * 400) - 200];
+        for (const k of [0.4, 0.8, 1]) {
+          const now = after(d, { on: 'move', boxes: [id], by: [to[0] * k, to[1] * k] }), read = fromCode(toCode({ ...now, at: settled(now) })) as Flowchart;
+          if (freeOf(now) && drawn(now) !== drawn(read)) fails.push(`seed ${seed}, drag ${drag} at ${k}: drawn otherwise once written`);
+          for (const [other, b] of freeLayout(freed(now)).boxes) if (other !== id && JSON.stringify(b) !== JSON.stringify(was.get(other))) fails.push(`seed ${seed}: ${other} moved with ${id}`);
+          if (k === 1) d = now;
+        }
+      }
+    }
+    expect(fails).toEqual([]);
   });
 });
 
