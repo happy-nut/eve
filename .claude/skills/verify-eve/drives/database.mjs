@@ -182,7 +182,11 @@ export default async (t) => {
   await drag({ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }, await centre(`.db .day[aria-label="${month}-22"]`));
   await t.ok('db-calendar-span', async () => (await covered('Write spec')).join() === '20,21,22' && new RegExp(`^Due: ${month}-20/${month}-22$`, 'm').test(await saved(t, 'Write spec')),
     "Write spec's end dragged to the 22nd: its bar runs 20 to 22, its file says Due: <20th>/<22nd>");
-  await drag(await centre('.db .bar:has-text("Write spec")'), await centre(`.db .day[aria-label="${month}-22"]`));
+  // a bar over a week's end is drawn in two pieces: it is taken by the 21st, whichever piece that is
+  const mid = await centre(`.db .day[aria-label="${month}-21"]`);
+  const pieces = await Promise.all((await t.page.locator('.db .bar:has-text("Write spec")').all()).map((b) => b.boundingBox()));
+  const held = pieces.find((b) => b.x < mid.x && mid.x < b.x + b.width && Math.abs(b.y + b.height / 2 - mid.y) < 60);
+  await drag({ x: mid.x, y: held.y + held.height / 2 }, await centre(`.db .day[aria-label="${month}-22"]`));
   await t.ok('db-calendar-span', async () => (await covered('Write spec')).join() === '21,22,23', 'the bar dragged whole a day on (its middle, the 21st, to the 22nd) keeps its three days: 21 to 23');
   await t.key(`${t.mod}+z`);
   await t.ok('db-calendar-span', async () => (await covered('Write spec')).join() === '20,21,22', '⌘Z puts it back on 20 to 22');
@@ -232,7 +236,13 @@ export default async (t) => {
     && (await tasks()).length === 6 && await t.page.locator('.db .tline .dnum.today').count() === 1,
   'the Timeline tab: a line per row, its bar over its days on a ruler of days (Write spec 20 to 22, Review 27 to 28), today marked');
   await t.shot('db-timeline');
-  await t.page.locator('.db .tline .line[data-task="Write spec"] .bar .grip.end').scrollIntoViewIfNeeded();
+  // it opens at the first task still to come, so Write spec can be off either side: scrolled to from the 18th on
+  const past = await t.page.locator(`.db .tline .dnum[data-day="${month}-18"]`).boundingBox();
+  const corner = await t.page.locator('.db .tline .ruler-row .corner').boundingBox();
+  await t.page.hover('.db .tline .tl-scroll');
+  await t.page.mouse.wheel(past.x - corner.x - corner.width, 0);
+  await t.page.waitForFunction((day) => Math.abs(document.querySelector(`.db .tline .dnum[data-day="${day}"]`).getBoundingClientRect().left
+    - document.querySelector('.db .tline .ruler-row .corner').getBoundingClientRect().right) < 2, `${month}-18`);
   const endGrip = await t.page.locator('.db .tline .line[data-task="Write spec"] .bar .grip.end').boundingBox();
   await drag({ x: endGrip.x + endGrip.width / 2, y: endGrip.y + endGrip.height / 2 }, { x: await dayX(`${month}-24`), y: endGrip.y + endGrip.height / 2 });
   await t.ok('db-timeline', async () => (await spanned('Write spec')) === '20,21,22,23,24' && new RegExp(`^Due: ${month}-20/${month}-24$`, 'm').test(await saved(t, 'Write spec')),

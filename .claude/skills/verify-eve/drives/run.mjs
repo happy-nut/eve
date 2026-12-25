@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Runs every sub-feature check of the feature map in WebKit (or the `engine` a file exports): each <feature>.mjs here (and <feature>.phone.mjs, in a phone
 // window) through drive.mjs, two at a time. A file may export `notes` ({ id: markdown }) to start from other notes.
-//   node .claude/skills/verify-eve/drives/run.mjs [feature ...]
+//   [EVE_TODAY=YYYY-MM-DD] node .claude/skills/verify-eve/drives/run.mjs [feature ...]
+import '../../ui-audit/today.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-process.env.TZ ??= 'Asia/Seoul';
 const HERE = import.meta.dirname;
 const DRIVE = resolve(HERE, '../../ui-audit/drive.mjs');
 const OUT = join(process.env.EVE_DRIVES_OUT ?? join(tmpdir(), 'eve-drives'), new Date().toISOString().replace(/[:.]/g, '-'));

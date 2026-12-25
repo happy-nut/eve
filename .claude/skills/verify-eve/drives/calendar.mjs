@@ -22,6 +22,7 @@ const dialog = (t) => t.page.evaluate(() => document.querySelector('.box[role="d
 
 export default async (t) => {
   const today = plus(0), tomorrow = plus(1);
+  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
 
   await t.key(`${t.mod}+Comma`);
   await t.page.locator(':has(> .label:has-text("Daily notes")) input.switch').first().click();
@@ -42,29 +43,34 @@ export default async (t) => {
   })) && at(t, today), 'Enter on the row puts the keyboard on today');
   await t.shot('calendar-open');
 
-  await t.key('ArrowRight');
-  await t.ok('calendar-keys', () => at(t, plus(1)), '→ moves the cursor one day on');
-  await t.key('ArrowDown');
-  await t.ok('calendar-keys', () => at(t, plus(8)), '↓ moves the cursor a week on');
-  await t.key('ArrowLeft');
-  await t.ok('calendar-keys', () => at(t, plus(7)), '← moves the cursor one day back');
-  await t.key('ArrowUp');
-  await t.ok('calendar-keys', () => at(t, plus(0)), '↑ moves the cursor a week back');
+  const grid = () => t.page.evaluate(() => ({ month: document.querySelector('.calendar .month')?.textContent, days: [...document.querySelectorAll('.calendar .day')].map((d) => d.dataset.day), cursor: document.querySelector('.calendar .day.cursor')?.dataset.day }));
+  // a day already shown, greyed, leaves the month where it is: only one off the grid turns it
+  const arrow = async (name, d, what) => {
+    const was = await grid();
+    const month = was.days.includes(key(d)) ? was.month : await monthOf(t, d);
+    await t.key(name);
+    await t.ok('calendar-keys', async () => { const g = await grid(); return g.cursor === key(d) && g.month === month; }, what);
+  };
+  await arrow('ArrowRight', plus(1), '→ moves the cursor one day on');
+  await arrow('ArrowDown', plus(8), '↓ moves the cursor a week on');
+  await arrow('ArrowLeft', plus(7), '← moves the cursor one day back');
+  await arrow('ArrowUp', plus(0), '↑ moves the cursor a week back');
+  // the arrows can leave the cursor on a greyed day, and ⌘→ goes on from the month shown
+  await t.click('.calendar button.today-btn');
   await t.key(`${t.mod}+ArrowRight`);
-  await t.ok('calendar-keys', async () => (await monthShown(t)) === (await monthOf(t, plus(0, 1))), '⌘→ shows the next month');
+  await t.ok('calendar-keys', async () => (await monthShown(t)) === (await monthOf(t, nextMonth)), '⌘→ shows the next month');
   await t.shot('next-month');
   await t.click('.calendar button.today-btn');
   await t.ok('calendar-keys', async () => (await at(t, today)) && t.page.evaluate(() => document.activeElement?.matches('.day.today.cursor')),
     'Today comes back to this month with the keyboard on today');
 
-  const grid = () => t.page.evaluate(() => ({ month: document.querySelector('.calendar .month')?.textContent, days: [...document.querySelectorAll('.calendar .day')].map((d) => d.dataset.day), cursor: document.querySelector('.calendar .day.cursor')?.dataset.day }));
-  const first = await grid(), firstOfNext = key(new Date(today.getFullYear(), today.getMonth() + 1, 1));
+  const first = await grid(), firstOfNext = key(nextMonth);
   while ((await grid()).cursor !== firstOfNext) await t.key('ArrowRight');
   await t.ok('calendar-steady', async () => { const g = await grid(); return g.month === first.month && g.days.join() === first.days.join(); },
     "→ from this month's last day onto the 1st of the next, already shown greyed in the last row, leaves the month where it is");
   await t.shot('next-first-steady');
   for (let g = await grid(); first.days.includes(g.cursor); g = await grid()) await t.key('ArrowRight');
-  await t.ok('calendar-steady', async () => (await grid()).month === (await monthOf(t, plus(0, 1))), 'only a step past the shown days turns to the next month');
+  await t.ok('calendar-steady', async () => (await grid()).month === (await monthOf(t, nextMonth)), 'only a step past the shown days turns to the next month');
   await t.click('.calendar button.today-btn');
 
   const on = (n) => key(new Date(today.getFullYear(), today.getMonth(), n));
@@ -153,7 +159,11 @@ export default async (t) => {
   await t.ok('calendar-event-sheet', async () => (await standups()).join('|') === `${on(p1)}T09:30/${on(p2)}T10:00 @${on(p1)} 09:20 ⏰|${on(p3)}T09:30/${on(p3)}T10:00 @${on(p3)} 09:20 ⏰`
     && !(await t.page.$('.event-sheet')),
   'Add made one Standup over three days and one on a fourth, 9:30 to 10:00, each with a reminder at 9:20 in its page');
-  await t.ok('calendar-event-sheet', async () => (await planned('09:30Standup')).join() === [on(p1), on(p1 + 1), on(p2), on(p3)].join(),
+  // an event's time is said where it starts: a piece carried into the next week has its name only
+  const shown = (await grid()).days, week = (n) => Math.floor(shown.indexOf(on(n)) / 7);
+  const carried = [p1 + 1, p2].filter((n) => week(n) !== week(p1)).map(on);
+  await t.ok('calendar-event-sheet', async () => (await planned('09:30Standup')).join() === [p1, p1 + 1, p2, p3].map(on).filter((d) => !carried.includes(d)).join()
+    && (await planned('Standup')).join() === carried.join(),
     'the bars read 09:30 Standup over those days');
   await t.shot('event-hours');
 

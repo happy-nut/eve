@@ -6,7 +6,9 @@
 // t.page (Playwright page), t.shot(label, locator?), t.click(selector), t.spot(key) (a diagram part by data-spot),
 // t.type(text), t.key(name), t.mod ('Meta' on a Mac host, else 'Control'), t.wait(ms), t.markdown() (the note as it would be saved),
 // t.ok(id, cond, what): a sub-feature's check, `cond` a value or a function waited on for up to 5 s; prints PASS/FAIL <id>, a FAIL stops the run.
+// EVE_TODAY=YYYY-MM-DD runs it as if it were that day.
 // Prints the saved markdown, page errors and console errors at the end, and screenshots where a step threw.
+import { offset, shift } from './today.mjs';
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, statSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -14,7 +16,6 @@ import { pathToFileURL } from 'node:url';
 
 const [noteFile, stepsFile, outDir] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const PHONE = process.argv.includes('--phone');
-process.env.TZ ??= 'Asia/Seoul';
 if (!noteFile || !stepsFile || !outDir) { console.error('usage: drive.mjs <note.md> <steps.mjs> <out-dir> [--phone]'); process.exit(2); }
 const REPO = resolve(import.meta.dirname, '../../..');
 const req = createRequire(`${REPO}/package.json`);
@@ -34,6 +35,7 @@ const ctx = await browser.newContext(PHONE
   ? { ...place, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36' }
   : { ...place, viewport: { width: 1200, height: 900 } });
 const page = await ctx.newPage();
+if (offset) await page.addInitScript(`(${shift})(${offset})`);
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });

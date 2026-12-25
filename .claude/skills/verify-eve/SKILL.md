@@ -92,6 +92,9 @@ For steps of your own, write them as a drive in `drives/<feature>.mjs`, which th
 `t.mod` is Control, not ⌘, and what only macOS does (an input method, ⌥ letters, its menus) is not reached.
 `.github/workflows/verify.yml` runs the same on every pull request and each night.
 
+`EVE_TODAY=2027-01-31` before `drives/run.mjs` or `drive.mjs` runs it as that day, the process's clock and the page's
+alike. A drive has to hold on any day: run one that reads the date on a month's last days and across a week's end.
+
 ## Evidence
 
 - One screenshot per feature, of the state that proves it, after the action that made it. Open each one with Read
