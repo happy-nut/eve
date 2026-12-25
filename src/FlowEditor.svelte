@@ -1015,7 +1015,9 @@
     grown = need;
     host.style.paddingBottom = need ? `${basePad + need}px` : '';
   }
-  $effect(() => { void sel; void editing; void version; void boxes; void shapesOpen; void linking; void drag; void hand; tick().then(fitBars); });
+  // a frame later: `boxes` is set as a ResizeObserver reports, and the card grown in that same frame is a resize it
+  // cannot report (an error in the page)
+  $effect(() => { void sel; void editing; void version; void boxes; void shapesOpen; void linking; void drag; void hand; tick().then(() => requestAnimationFrame(fitBars)); });
   onMount(() => () => { if (grown) host.style.paddingBottom = ''; });
   $effect(() => {
     void version;
