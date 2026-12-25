@@ -18,6 +18,7 @@
   let frameUrl = $state('');
   let frameDoc = $state('');
   let failed = $state('');
+  let loaded = false;
 
   const hwpDocument = (pages: string[]) =>
     `<!doctype html><meta charset="utf-8"><style>` +
@@ -30,6 +31,7 @@
     frameUrl = k === 'pdf' ? pdfSrc(doc) : '';
     frameDoc = '';
     failed = '';
+    loaded = false;
     let live = true;
     if (k === 'quicklook') {
       void qlPreview(doc).then((u) => {
@@ -117,7 +119,8 @@
 
   // WebKit's PDF view (in the iframe) can take the keyboard by itself as it loads. The page hears only its window's
   // blur, the iframe by then its active element. A press inside the iframe never reaches the panel, but WebKit marks
-  // the iframe :hover as the pointer comes onto it or presses on it, so a click into the document is told apart. The
+  // the iframe :hover as the pointer comes onto it or presses on it, so a click into the document is told apart — once it
+  // has loaded: the panel opens under the pointer that clicked the card, which can mark the frame before then. The
   // panel sits beside the note to be written next to, and Esc has to reach the app to close it: the keyboard is given
   // back unless the pointer is on the document or the panel was already in use.
   // The blur comes while WebKit is still moving the keyboard into the frame: taken back then (or in a microtask), the
@@ -127,7 +130,7 @@
   onMount(() => {
     const tookKeyboard = () => {
       const doc = document.activeElement;
-      if (!used && doc instanceof HTMLIFrameElement && panel.contains(doc) && !doc.matches(':hover')) setTimeout(() => ui.pdfGiveBack());
+      if (!used && doc instanceof HTMLIFrameElement && panel.contains(doc) && !(loaded && doc.matches(':hover'))) setTimeout(() => ui.pdfGiveBack());
     };
     window.addEventListener('blur', tookKeyboard);
     return () => window.removeEventListener('blur', tookKeyboard);
@@ -155,7 +158,7 @@
            the page. The other two are ordinary HTML and take the panel's size as it is. No title
            attribute either — the webview turns one into a tooltip that follows the pointer over the page. -->
       <!-- svelte-ignore a11y_missing_attribute -->
-      <iframe src={frameUrl || undefined} srcdoc={frameDoc || undefined} sandbox={frameDoc ? '' : undefined}
+      <iframe onload={() => (loaded = true)} src={frameUrl || undefined} srcdoc={frameDoc || undefined} sandbox={frameDoc ? '' : undefined}
         style:width="{(w - EDGE * 2) * (kind === 'pdf' ? 2 : 1)}px"
         style:height="{(h - TITLE_BAR_H - EDGE) * (kind === 'pdf' ? 2 : 1)}px"></iframe>
     {:else}
