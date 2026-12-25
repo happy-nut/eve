@@ -260,7 +260,11 @@ async function newNote(page, mobile) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   page.on('pageerror', (e) => errors.push(`document panel: ${e.message}`));
   const doc = (takes) => `<!doctype html><body style="margin:0"><textarea style="width:100%;height:300px"></textarea>${takes ? '<script>addEventListener("load", () => { document.querySelector("textarea").focus(); window.took = true; })</script>' : ''}`;
-  await page.route('**/*.pdf', (r) => r.fulfill({ body: doc(r.request().url().includes('takes')), contentType: 'text/html' }));
+  // the panel opens under the pointer resting on the card just clicked; answered late, the frame is hovered before it loads
+  await page.route('**/*.pdf', async (r) => {
+    await new Promise((done) => setTimeout(done, 500));
+    await r.fulfill({ body: doc(r.request().url().includes('takes')), contentType: 'text/html' });
+  });
   await page.addInitScript((body) => { localStorage.clear(); localStorage.setItem('eve.notes.a', `---\nid: a\nupdated: 1\ndeleted: false\norder: 0\n---\n${body}`); },
     '# Doc\n\n[takes.pdf](takes.pdf)\n\n[clicked.pdf](clicked.pdf)\n\nAfter.\n');
   await page.goto(URL_);
