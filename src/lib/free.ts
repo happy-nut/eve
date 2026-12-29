@@ -20,11 +20,12 @@ export const reachOf = (pts: Pt[]): Rect => around(pts.map(([x, y]) => ({ x, y, 
 const least = (s: Spot) => (s.w === undefined || s.h === undefined ? undefined : { w: s.w, h: s.h });
 const rectAt = (n: FlowNode, s: Spot): Rect => { const { w, h } = sized(n, least(s)); return { x: s.x, y: s.y, w, h }; };
 
-/** the nearest place to `want` for a box over none of `taken`: there, or at one of their edges */
+/** the nearest place to `want` for a box over none of `taken`: there, or at one of their edges (as far either
+ *  way: right or below) */
 export function clearOf(want: Rect, taken: Rect[]): Rect {
   const clear = (r: Rect) => !taken.some((t) => meet(r, t, APART - 1));
   if (clear(want)) return want;
-  const xs = [want.x, ...taken.flatMap((t) => [t.x - APART - want.w, t.x + t.w + APART])], ys = [want.y, ...taken.flatMap((t) => [t.y - APART - want.h, t.y + t.h + APART])];
+  const xs = [want.x, ...taken.flatMap((t) => [t.x + t.w + APART, t.x - APART - want.w])], ys = [want.y, ...taken.flatMap((t) => [t.y + t.h + APART, t.y - APART - want.h])];
   const far = (r: Rect) => Math.hypot(r.x - want.x, r.y - want.y);
   return xs.flatMap((x) => ys.map((y) => ({ ...want, x, y }))).filter(clear).reduce((p, q) => (far(q) < far(p) ? q : p));
 }

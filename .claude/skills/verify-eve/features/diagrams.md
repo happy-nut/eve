@@ -29,6 +29,9 @@ Screens: `DiagramBlock.svelte` (the block, its dock, the whole screen), `FlowEdi
 - `diagram-erase`: the eraser (E) fades the strokes it passes over and takes them when it is let go; boxes are left alone.
 - `diagram-several`: boxes and strokes picked together (a box dragged out on empty space, ⇧-click, ⌘A once a chart is
   drawn by hand, a phone's **Pick several**) are moved and deleted as one.
+- `diagram-copy`: ⌘C with boxes or strokes picked, then ⌘V, puts them in once more, the lines between them too, beside
+  what is there and picked; one ↶ takes them back. In lanes each goes in its own lane. Another app gets their words, and
+  words copied elsewhere since are typed over the picked name.
 - `diagram-free-arrange`: Arrange, Across or Down on a chart moved by hand puts its boxes back in a row (or column), each
   in the size its words take; its strokes and loose words stay. One ↶ takes it back.
 - `diagram-put-away`: an open drawing, its box or line bar with it, is put away when the keyboard goes somewhere outside
@@ -77,6 +80,8 @@ and `diagrams.draw` in a Mac window, `diagrams.phone` in a phone one by real tou
 - `diagram-pen` `diagram-erase` **Draw.** The dock's `Draw`; drag over `.layer .sheet`: a `path.sl-ink`, then `%% eve:pen x,y dx,dy …`
   once let go. `Eraser`, drag across it: `.going` while held, gone after. `Undo` brings it back; `Done drawing` puts the sheet away.
 - `diagram-several` **Several.** Drag a box round two things from empty space, ⇧-click a stroke: three `.layer .ring.hold`; drag one, all go.
+- `diagram-copy` **Copy and paste.** Click Start, `${t.mod}+c`, `${t.mod}+v`: two boxes Start, the new one ringed. `${t.mod}+a`, the same
+  keys: every box, stroke and line twice, the new ones picked; the dock's `Undo` once takes them all back.
 - `diagram-free-arrange` **Back in a row.** The dock's `Arrange`: Start, Ready? and Done at one height, the strokes still there.
 - `diagram-move` … `diagram-free-arrange` **By fingers.** `t.page.context().newCDPSession(t.page)` and `Input.dispatchTouchEvent`:
   tap a box, then drag it, or its corner; `Draw`, then a finger over the sheet: the note does not scroll.

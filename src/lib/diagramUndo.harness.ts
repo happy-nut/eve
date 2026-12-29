@@ -45,6 +45,8 @@ document.elementsFromPoint = (x: number, y: number) => [...document.querySelecto
   return x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;
 });
 (SVGElement.prototype as unknown as { getScreenCTM: () => null }).getScreenCTM ??= () => null;
+let clipboard = '';
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => clipboard, writeText: async (t: string) => { clipboard = t; } } });
 (globalThis as { SVGPathElement?: unknown }).SVGPathElement ??= class {};
 
 function rng(seed: number) {
@@ -99,6 +101,8 @@ interface Walk {
   charts: string[]; at: number;
   /** the box the pointer is on */
   pointer: string | null;
+  /** how many steps and strokes were last copied */
+  copied: { steps: number; ink: number } | null;
   /** the field the last change was typed in, while nothing else has been done */
   typedIn: Element | null;
   /** what went wrong in the middle of something done */
@@ -261,6 +265,20 @@ const FLOW: Record<string, Act> = {
   'pick another box too (⇧)': { kind: 'edit', can: (w) => picked(w).steps.length > 0 && boxIds(w).length > 1, run: (w) => clickBox(w, pick(w, others(w, picked(w).steps[0])), { shiftKey: true }) },
   'click empty space': { kind: 'edit', can: open, run: (w) => press(q(w, '.mermaid-view svg')!) },
   'delete what is picked (⌫)': { kind: 'edit', can: (w) => !typing(w) && anyPicked(w) && picked(w).steps.length < boxIds(w).length, run: () => key('Backspace') },
+  'copy what is picked (⌘C)': { kind: 'pointer', can: (w) => !typing(w) && anyPicked(w), run: (w) => {
+    const p = picked(w), before = w.drawn.code;
+    w.copied = { steps: p.steps.length, ink: p.ink.length };
+    key(...pick<[string, KeyboardEventInit]>(w, [['c', { metaKey: true }], ['ㅊ', { code: 'KeyC', metaKey: true }]]));
+    if (w.drawn.code !== before) w.midway.push('copying changed the drawing');
+  } },
+  'paste it (⌘V)': { kind: 'edit', drawing: 'too', can: (w) => open(w) && !typing(w) && !!w.copied && boxIds(w).length < 14, run: async (w) => {
+    const ids = boxIds(w), inkWas = strokes(w).length, { steps, ink } = w.copied!;
+    key('v', { metaKey: true });
+    await settle(300);
+    const now = picked(w), fresh = now.steps.filter((id) => !ids.includes(id));
+    if (boxIds(w).length !== ids.length + steps || (byHand() && strokes(w).length !== inkWas + ink)) w.midway.push(`${steps} steps and ${ink} strokes copied came out as ${boxIds(w).length - ids.length} and ${strokes(w).length - inkWas}`);
+    else if (fresh.length !== steps || now.steps.length !== steps) w.midway.push(`pasted, ${now.steps} are picked, not what was put in`);
+  } },
   'delete the picked box from its bar': { kind: 'edit', can: (w) => !!pickedBox(w) && boxIds(w).length > 1 && !!bar(w, 'Delete'), run: (w) => press(bar(w, 'Delete')!) },
   'its shape': { kind: 'edit', can: (w) => !!pickedBox(w) && !!bar(w, 'Box'), run: (w) => press(bar(w, pick(w, LOOKS))!) },
   'its order (⌥1)': { kind: 'edit', can: (w) => picked(w).steps.length > 0 && !typing(w), run: (w) => { const k = pick(w, [0, 1, 2]); key(['º', '¡', '™'][k], { altKey: true, code: `Digit${k}` }); } },
@@ -392,7 +410,7 @@ async function walk(kind: keyof typeof KINDS, start: string, drawn: Drawn, seed:
   const ed = editorWith(`above\n\n\`\`\`mermaid\n${start}\n\`\`\`\n\nbelow`);
   const main = document.body.appendChild(document.createElement('main'));
   main.append(ed.view.dom.parentElement!);
-  const w: Walk = { ed, dom: ed.view.dom as HTMLElement, r, drawn, charts: [], at: 0, pointer: null, typedIn: null, midway: [] };
+  const w: Walk = { ed, dom: ed.view.dom as HTMLElement, r, drawn, charts: [], at: 0, pointer: null, copied: null, typedIn: null, midway: [] };
   byHand = () => /^\s*%% eve:(box|pen)/m.test(drawn.code);
   try {
     await settle(300);

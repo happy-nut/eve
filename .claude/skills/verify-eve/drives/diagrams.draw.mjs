@@ -109,6 +109,26 @@ export default async (t) => {
   await t.shot('several', '.tiptap .dblock.active');
   await t.key('Escape');
 
+  const alone = await places(t, 'Done'), inks = await count(t, '.tiptap path.sl-ink');
+  await t.click(box('Start'));
+  await t.key(`${t.mod}+c`);
+  await t.key(`${t.mod}+v`);
+  await t.ok('diagram-copy', async () => await count(t, box('Start')) === 2 && await count(t, '.layer .ring.hold') === 1, 'the picked Start copied and pasted is there twice, the new one picked');
+  const twins = await t.page.locator(box('Start')).evaluateAll((all) => all.map((g) => { const r = g.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; }));
+  await t.ok('diagram-copy', twins[0][0] >= twins[1][2] || twins[1][0] >= twins[0][2] || twins[0][1] >= twins[1][3] || twins[1][1] >= twins[0][3], 'beside the first, not over it');
+  await t.shot('copied-one', '.tiptap .dblock.active');
+  await dock(t, 'Undo');
+  await t.ok('diagram-copy', async () => await count(t, box('Start')) === 1 && same(await places(t, 'Done'), alone, ['Start', 'Ready?', 'ask Mina first']), 'one undo takes it back');
+  await t.key(`${t.mod}+a`);
+  await t.key(`${t.mod}+c`);
+  await t.key(`${t.mod}+v`);
+  await t.ok('diagram-copy', async () => await count(t, box('')) === 8 && await count(t, '.tiptap path.sl-ink') === 2 * inks && ((await code(t)).match(/-->/g) ?? []).length === 4,
+    'everything picked, copied and pasted: each box, stroke and line between them once more');
+  await t.ok('diagram-copy', async () => await count(t, '.layer .ring.hold') === 4 + inks, 'what was put in is picked, to be dragged where it goes');
+  await t.shot('copied-all', '.tiptap .dblock.active');
+  await dock(t, 'Undo');
+  await t.ok('diagram-copy', async () => await count(t, box('')) === 4 && await count(t, '.tiptap path.sl-ink') === inks, 'and one undo takes all of it back');
+
   const strewn = await places(t);
   await dock(t, 'Arrange');
   await t.ok('diagram-free-arrange', async () => { const now = await rect(t, box('Ready?')), [a, b] = [await rect(t, box('Start')), await rect(t, box('Done'))]; return near(a.my, now.my) && near(b.my, now.my) && a.mx < now.mx && now.mx < b.mx; },

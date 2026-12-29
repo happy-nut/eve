@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { Clip } from './lib/diagramClip';
+
+  /** what was last copied from a flowchart: another opened after it, or the same one opened again, can take it too */
+  let clip: Clip | null = null;
+</script>
+
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { across, freeOf, freshId, type Flowchart, type FlowEdge, type FlowNode, type Line, type Pt, type Shape } from './lib/diagram';
@@ -5,7 +12,8 @@
   import { letGo } from './lib/focusWatch';
   import { claimKeys, composing } from './lib/keys';
   import NameField from './NameField.svelte';
-  import { isMobile } from './lib/platform';
+  import { clipboardText, copyText, isMobile } from './lib/platform';
+  import { copied, pasted, wordsOf } from './lib/diagramClip';
   import { floatAt } from './lib/popup';
   import { mermaidBoxOf, sized } from './lib/lanes';
   import { followPointer } from './lib/followPointer';
@@ -274,6 +282,39 @@
     if (ink.length) keep({ on: 'erase', ink });
     nodes.forEach(dropNode);
     sel = null;
+  }
+  function copyPicked() {
+    clip = copied($state.snapshot(flow), picked, loose);
+    void copyText(wordsOf(clip));
+  }
+  /** what was copied from a drawing put in, unless something else has been copied since: that is typed over the picked
+   *  name, as any paste is */
+  async function paste() {
+    const text = await clipboardText();
+    if (!layer?.isConnected || !clip) return;
+    const field = document.activeElement;
+    if (text && text !== wordsOf(clip)) {
+      if (field && isArmedField(field) && layer.contains(field)) document.execCommand('insertText', false, text.trim().replace(/\s*\n\s*/g, ' '));
+      return;
+    }
+    if (naming) commitEdit();
+    if (laneEditing) commitLane();
+    linking = moveEnd = tool = null;
+    const { chart, nodes, ink } = pasted($state.snapshot(flow), clip, loose);
+    Object.assign(flow, chart);
+    pick({ nodes, ink });
+    if (nodes.length) scrollIntoCard(nodes[0]);
+  }
+  /** ⌘C and ⌘V, by the key too: in 한글 it is ㅊ and ㅍ */
+  function copyOrPaste(e: KeyboardEvent): boolean {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false;
+    const is = (k: string) => e.key.toLowerCase() === k || e.code === `Key${k.toUpperCase()}`;
+    if (is('c') && anyPicked) copyPicked();
+    else if (is('v') && clip) void paste();
+    else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
   }
   const dropEdge = (i: number) => { flow.edges.splice(i, 1); sel = null; };
   function reverse(i: number) { const e = flow.edges[i]; [e.from, e.to] = [e.to, e.from]; }
@@ -849,6 +890,7 @@
     if (naming || laneEditing) return;
     if (!isForThisDiagram(e.target as Element)) return;
     const typing = (e.target as HTMLElement).matches?.('input:not(.armed), textarea, [contenteditable="true"]');
+    if (!typing && copyOrPaste(e)) return;
     if (!sel) {
       const by = TOOL_KEYS[e.code]; // by the key, in 한글 too
       if (by && loose && !typing && !composing(e) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); tool = by; }
