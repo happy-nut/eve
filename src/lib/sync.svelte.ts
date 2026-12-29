@@ -225,6 +225,7 @@ class Sync {
         return notKept;
       });
       this.save({ lastSynced: Date.now() });
+      widget.synced(this.settings.known);
       this.status = 'ok';
       this.error = '';
       return true;

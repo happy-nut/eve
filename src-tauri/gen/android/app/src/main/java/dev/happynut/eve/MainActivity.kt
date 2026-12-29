@@ -173,6 +173,9 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun account(repo: String, token: String, host: String) = PullJob.account(applicationContext, repo, token, host)
 
+    @JavascriptInterface
+    fun synced(known: String) = PullJob.synced(applicationContext, known)
+
     /** a note was written: the widget reads the folder again, and the reminders in notes are read again */
     @JavascriptInterface
     fun notesChanged() {

@@ -21,7 +21,9 @@ after sign-in runs in the page through `fetch`, so it is driven against the test
   are kept here meanwhile."; the sidebar `sync error`; back to `synced` once it answers.
 - `sync-phone-qr`: the Mac's QR that signs a phone in (not proved here: Tauri and Android only;
   `src/lib/handoff.test.mjs` covers the QR's sealed ticket).
-- `sync-background`: the phone's sync with Eve closed. **Unchecked:** Android only (`PullJob.kt`, a JobService); no test covers it, and neither this Mac nor CI has the Android SDK to run one.
+- `sync-background`: the phone's sync with Eve closed. **Unchecked:** Android only (`PullJob.kt`, a JobService), its round is not
+  driven. What it may write over (never words not pushed yet) is `TakesRemoteTest.kt`, run in CI; that the app tells it what is
+  on GitHub is in `src/lib/syncConflict.dom.test.ts`.
 - `sync-model`: no words lost in any order of two devices' rounds (not proved here: that is the TLA+ model in
   `.claude/skills/formal-sync/` and `src/lib/syncConflict.dom.test.ts`).
 

@@ -35,7 +35,7 @@ export const storage = {
   },
 };
 
-type Bridge = { takeIntent(): string; notesChanged(): void; showKeyboard(): void; account(repo: string, token: string, host: string): void; export(kind: string, title: string, body: string): void; pinWidget(noteId: string): boolean; widgetTop(): string; setReminder?(on: boolean, at: string, template: string): void; askNotify?(): void; widgetDaily?(on: boolean): void; installUpdate(url: string): void; immersive?(on: boolean): void; keyboardInset?(): number };
+type Bridge = { takeIntent(): string; notesChanged(): void; showKeyboard(): void; account(repo: string, token: string, host: string): void; synced?(known: string): void; export(kind: string, title: string, body: string): void; pinWidget(noteId: string): boolean; widgetTop(): string; setReminder?(on: boolean, at: string, template: string): void; askNotify?(): void; widgetDaily?(on: boolean): void; installUpdate(url: string): void; immersive?(on: boolean): void; keyboardInset?(): number };
 const android = () => (globalThis as { EveAndroid?: Bridge }).EveAndroid;
 let widgetTimer: ReturnType<typeof setTimeout> | undefined;
 export const widget = {
@@ -45,6 +45,7 @@ export const widget = {
     widgetTimer = setTimeout(() => android()?.notesChanged(), 800);
   },
   account(repo: string, token: string, host = '') { android()?.account(repo, token, host); },
+  synced(known: Record<string, string>) { android()?.synced?.(JSON.stringify(known)); },
   installUpdate: (url: string) => android()?.installUpdate(url),
   pin: (noteId: string): boolean => android()?.pinWidget(noteId) ?? false,
   reminder: (on: boolean, at: string, template: string) => android()?.setReminder?.(on, at, template),
