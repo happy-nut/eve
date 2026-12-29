@@ -9,21 +9,19 @@ import android.content.Context
 import android.util.Base64
 import dev.happynut.eve.MainActivity
 import dev.happynut.eve.widget.NotesWidget
-import dev.happynut.eve.widget.frontmatter
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
 /**
  * Background sync, pull only: while Eve is closed, notes changed elsewhere come down from the GitHub
  * repository into the notes folder, and the widget redraws. Pushing stays with the app, which pushes
  * as it leaves the screen.
  *
- * Same rules as the app's own round (github.ts / sync.svelte.ts): only blobs whose sha moved are
- * fetched; a note untouched here since the last pull takes the remote version; otherwise the later
- * `updated` wins. Pictures never change once written, so a missing one is fetched and nothing else.
+ * Only blobs whose sha moved are fetched. A note untouched here since it was last in step with GitHub
+ * takes the remote version; one with words not pushed yet is left as it is, for the app to merge when it
+ * opens (sync.svelte.ts). Pictures never change once written, so a missing one is fetched and nothing else.
  * The app keeps its own record of the remote and simply finds these files already current.
  * ponytail: pull-only; a push here would be a second copy of the commit logic in github.ts.
  */
@@ -61,6 +59,10 @@ class PullJob : JobService() {
       if (!same) prefs.edit().clear().putString("repo", repo).putString("token", token).putString("host", host).apply()
     }
 
+    /** The app finished a round: the blob of each note it and GitHub now both have. */
+    fun synced(context: Context, known: String) =
+      context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("known", known).apply()
+
     /** Pull as soon as there is a network (the widget's ↻). */
     fun now(context: Context) {
       context.getSystemService(JobScheduler::class.java).schedule(
@@ -68,13 +70,6 @@ class PullJob : JobService() {
           .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
           .build()
       )
-    }
-
-    /** git's blob id, as the tree listing reports it */
-    fun blobSha(data: ByteArray): String {
-      val md = MessageDigest.getInstance("SHA-1")
-      md.update("blob ${data.size}\u0000".toByteArray())
-      return md.digest(data).joinToString("") { "%02x".format(it) }
     }
 
     private val SAFE = Regex("^notes/(assets/)?[A-Za-z0-9_.-]+$")
@@ -118,7 +113,8 @@ class PullJob : JobService() {
         if (e.getString("type") != "blob" || !SAFE.matches(path)) continue
         val sha = e.getString("sha")
         next.put(path, sha)
-        if (known.optString(path) == sha) continue
+        val agreed = known.optString(path)
+        if (agreed == sha) continue
         val file = File(dir, path.removePrefix("notes/"))
         val local = if (file.isFile) file.readBytes() else null
         if (local != null && blobSha(local) == sha) continue
@@ -127,13 +123,8 @@ class PullJob : JobService() {
           continue
         }
         if (!path.endsWith(".md")) continue
-        val remote = blob(::get, sha)
-        val take = when {
-          local == null -> true
-          known.has(path) && blobSha(local) == known.getString(path) -> true // untouched here: remote wins
-          else -> updated(remote) > updated(local)
-        }
-        if (take) { write(file, remote); changed = true }
+        if (takesRemote(local, agreed)) { write(file, blob(::get, sha)); changed = true }
+        else if (agreed.isEmpty()) next.remove(path) else next.put(path, agreed)
       }
       prefs.edit().putString("head", head).putString("known", next.toString()).apply()
       if (changed) { NotesWidget.refresh(context); dev.happynut.eve.LineReminders.schedule(context) } // a reminder written elsewhere
@@ -142,8 +133,6 @@ class PullJob : JobService() {
 
     private fun blob(get: (String) -> JSONObject, sha: String): ByteArray =
       Base64.decode(get("/git/blobs/$sha").getString("content"), Base64.DEFAULT)
-
-    private fun updated(md: ByteArray) = frontmatter(String(md))?.get("updated")?.toLongOrNull() ?: 0
 
     private fun write(file: File, bytes: ByteArray) {
       file.parentFile?.mkdirs()

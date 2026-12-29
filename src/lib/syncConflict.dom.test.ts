@@ -381,3 +381,15 @@ test('a picture from the other device that could not be written here is fetched 
   expect(written).toEqual(['drawn-there.png']);
   expect(pic in sync.settings.known).toBe(true);
 });
+
+test("a round done tells the phone's background sync which version of each note is on GitHub", async () => {
+  const told: Record<string, string>[] = [];
+  (globalThis as { EveAndroid?: unknown }).EveAndroid = { account() {}, notesChanged() {}, synced: (known: string) => told.push(JSON.parse(known)) };
+  try {
+    const id = made('# Train\n\nwritten offline');
+    expect(await sync.now()).toBe(true);
+    await otherDevice.pull();
+    expect(told.at(-1)?.[path(id)]).toBe(otherDevice.s.known[path(id)]);
+    expect(told.at(-1)?.[path(id)]).toBeTruthy();
+  } finally { delete (globalThis as { EveAndroid?: unknown }).EveAndroid; }
+});
