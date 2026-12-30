@@ -1,3 +1,5 @@
+import { latinKeys } from './hangul.ts';
+
 export interface EmojiEntry {
   emoji: string; shortcodes?: string[]; annotation: string; tags?: string[]; order?: number; version?: number;
   group?: number; skins?: { emoji: string; tone: number | number[]; version?: number }[];
@@ -7,7 +9,7 @@ export interface EmojiEntry {
 export const EMOJI_QUERY = /^([a-z][a-z0-9_+-]|[+-]1)[a-z0-9_+-]*$/i;
 
 export function searchEmoji(data: readonly EmojiEntry[], query: string, limit = 5, newest = Infinity): EmojiEntry[] {
-  const q = query.toLowerCase();
+  const q = latinKeys(query.toLowerCase());
   if (!EMOJI_QUERY.test(q)) return [];
   const ranked: { e: EmojiEntry; tier: number; len: number }[] = [];
   for (const e of data) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { eitherLayout, NOTE_KEYS, typedIn } from './lib/hangul';
   import { untrack } from 'svelte';
   import { notes, titleOf, OWN_KEYS, propName, type Note, type PropValue } from './lib/notes.svelte';
   import { ui, under, type MenuItem } from './lib/ui.svelte';
@@ -257,7 +258,7 @@
     if (pool.length > 30) {
       const q = (await ui.prompt(`Link which note? (${pool.length} to choose from)`, ''))?.trim().toLowerCase();
       if (q === undefined) return;
-      pool = pool.filter((t) => t.toLowerCase().includes(q)).slice(0, 30);
+      pool = eitherLayout(q, (w) => pool.filter((t) => typedIn(t.toLowerCase(), w)), NOTE_KEYS).slice(0, 30);
     }
     const all = [...new Set([...now, ...pool])];
     ui.openMenu(where, all.length

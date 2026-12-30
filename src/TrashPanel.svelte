@@ -8,11 +8,11 @@
   import { notes, titleOf } from './lib/notes.svelte';
   import { editedLabel } from './lib/date';
   import { isDailyId, keyOfDaily } from './lib/daily';
-  import { typedIn } from './lib/hangul';
+  import { eitherLayout, NOTE_KEYS, typedIn } from './lib/hangul';
   import Icon from './Icon.svelte';
 
   let q = $state('');
-  const list = $derived(notes.trash.filter((n) => !q.trim() || typedIn(titleOf(n).toLowerCase(), q.trim().toLowerCase())));
+  const list = $derived(eitherLayout(q.trim().toLowerCase(), (w) => notes.trash.filter((n) => typedIn(titleOf(n).toLowerCase(), w)), NOTE_KEYS));
   const appear = (node: Element) => sheet(node, (n) => scale(n, panelIn));
   const focus = (el: HTMLElement) => el.focus();
 

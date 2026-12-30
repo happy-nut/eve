@@ -1,3 +1,4 @@
+import { latinKeys } from './hangul';
 import CodeBlockBase from '@tiptap/extension-code-block';
 import { textblockTypeInputRule, type Editor } from '@tiptap/core';
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
@@ -187,7 +188,7 @@ const ALIASES: Record<string, string> = {
   gradle: 'groovy', make: 'makefile', mk: 'makefile',
 };
 export function matchLanguage(typed: string): [value: string, label: string] | null {
-  const q = typed.trim().toLowerCase();
+  const q = latinKeys(typed.trim().toLowerCase());
   if (!q) return null;
   const by = (v: string) => LANGUAGES.find(([value]) => value === v) ?? null;
   if (q in ALIASES) return by(ALIASES[q]);

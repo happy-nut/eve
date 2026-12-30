@@ -63,6 +63,14 @@ export default async (t) => {
   await t.ok('write-korean', async () => (await rows(t)).some((r) => r.startsWith('Table')), '/ㅌ lists Table');
   await t.key('Escape');
   for (let i = 0; i < 2; i++) await t.key('Backspace');
+  for (const [typed, among] of [['/ㅅ', 4], ['/ㅅㅁ', 1], ['/xpdl', 1]]) {
+    await t.type(typed);
+    await t.page.waitForSelector('.suggest li');
+    await t.ok('write-korean', async () => (await rows(t)).slice(0, among).some((r) => r.startsWith('Table')), `${typed}, the keyboard in the other language, lists Table ${among > 1 ? 'near the top' : 'first'}`);
+    if (typed === '/ㅅ') await t.shot('slash-other-keyboard');
+    await t.key('Escape');
+    for (const _ of typed) await t.key('Backspace');
+  }
 
   await t.type('/table');
   await t.page.waitForSelector('.suggest li');

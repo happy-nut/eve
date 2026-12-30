@@ -19,7 +19,7 @@ import { hints } from './hints.svelte';
 import type { EmojiEntry } from './emoji';
 import { outOfEmptyItem, runEditorCommand } from './editor';
 import { composing } from './keys';
-import { typedIn } from './hangul';
+import { eitherLayout, NOTE_KEYS, otherLayout, typedIn } from './hangul';
 import { appearance } from './appearance.svelte';
 import { isPen, penName } from './highlight';
 import { COLORS, colorText } from './textColor';
@@ -242,14 +242,17 @@ export function calendar(uiRef: CalendarUI) {
 export function pageItems(query: string, pages: readonly { body: string; icon?: string }[], self: string): SuggestItem[] {
   const q = query.trim().toLowerCase();
   const make: SuggestItem = { label: 'New note', hint: q ? `“${query.trim()}”, under this one` : 'under this one', icon: ICONS.page, run: (e) => newPage(e, query) };
-  const found: SuggestItem[] = [];
-  for (const n of pages) {
-    const title = titleOf(n);
-    if (title === self || !typedIn(title.toLowerCase(), q)) continue;
-    found.push({ label: title, hint: 'link', ...(n.icon ? { noteIcon: n.icon } : { icon: ICONS.note }) });
-    if (found.length === 7) break;
-  }
-  return [make, ...found];
+  const find = (q: string) => {
+    const found: SuggestItem[] = [];
+    for (const n of pages) {
+      const title = titleOf(n);
+      if (title === self || !typedIn(title.toLowerCase(), q)) continue;
+      found.push({ label: title, hint: 'link', ...(n.icon ? { noteIcon: n.icon } : { icon: ICONS.note }) });
+      if (found.length === 7) break;
+    }
+    return found;
+  };
+  return [make, ...eitherLayout(q, find, NOTE_KEYS)];
 }
 
 export function popup(uiRef: SuggestionUI, keys: PickerKeys = PICKERS.wiki) {
@@ -261,21 +264,30 @@ const withKeyHint = (id: string, run: NonNullable<SuggestItem['run']>): SuggestI
 const editorCommand = (id: string): SuggestItem['run'] => withKeyHint(id, (e) => runEditorCommand(e, id));
 
 export function slashItems(query: string): SuggestItem[] {
-  if (!query) return SLASH.filter((i) => !i.typedOnly);
+  return query ? eitherLayout(query.toLowerCase(), slashFound) : SLASH.filter((i) => !i.typedOnly);
+}
+
+function slashFound(query: string): SuggestItem[] {
   const all = [...SLASH, colors()];
-  let q = query.toLowerCase();
+  let q = query;
   const turn = /^turn(?:into)?/.exec(q);
   if (turn) q = q.slice(turn[0].length);
   const from = turn ? SLASH.filter((i) => i === TEXT || TURNS.has(i.label)) : all;
   const has = (w: string | undefined) => !!w && (typedIn(w.toLowerCase(), q) || typedIn(w.toLowerCase().replace(/\s+/g, ''), q));
-  const finds = (i: SuggestItem) => [i.label, i.hint, i.keywords, koreanOf(i)].some(has);
-  const named = (i: SuggestItem) => [i.label, i.keywords, koreanOf(i)].some(has);
+  // a Korean keyboard still on: /ㅅ is the T key, and Table too
+  const keyed = /[ㄱ-ㆎ가-힣]/.test(q) ? otherLayout(q) : null, onlyJamo = /^[ㄱ-ㆎ]+$/.test(q);
+  const byKeys = (i: SuggestItem) => { const name = i.label.toLowerCase(); return !!keyed && [name.replace(/\s+/g, ''), ...name.split(/\s+/)].some((w) => w.startsWith(keyed)); };
+  const finds = (i: SuggestItem) => [i.label, i.hint, i.keywords, koreanOf(i)].some(has) || byKeys(i);
+  const named = (i: SuggestItem) => [i.label, i.keywords, koreanOf(i)].some(has) || byKeys(i);
   const found = from.flatMap((i) => (i.sections ? (named(i) ? i.sections : i.sections.filter(finds)) : finds(i) ? [i] : []));
   const words = (i: SuggestItem) => `${i.keywords ?? ''} ${koreanOf(i)}`.toLowerCase().split(/\s+/);
   const starts = (w: string) => typedIn(w.toLowerCase(), q, true);
   const rank = (i: SuggestItem) => {
     const name = i.label.toLowerCase();
-    return name === q ? 0 : name.startsWith(q) || starts(koreanOf(i).split(' ')[0]) ? 1 : words(i).includes(q) ? 2 : words(i).some(starts) ? 3 : 4;
+    if (name === q) return 0;
+    if (name.startsWith(q) || starts(koreanOf(i).split(' ')[0])) return 1;
+    if (byKeys(i)) return onlyJamo && name.startsWith(keyed!) ? 1 : 1.5;
+    return words(i).includes(q) ? 2 : words(i).some(starts) ? 3 : 4;
   };
   return found.map((i, n) => ({ i, n, r: rank(i) })).sort((a, b) => a.r - b.r || a.n - b.n).map((x) => ({ ...x.i, group: undefined }));
 }
@@ -405,7 +417,7 @@ async function moveLine(editor: Editor) {
   if (pool.length > 30) {
     const q = (await ui.prompt(`Move to which note? (${pool.length} to choose from)`, ''))?.trim().toLowerCase();
     if (q === undefined) return void editor.commands.focus();
-    pool = pool.filter((n) => titleOf(n).toLowerCase().includes(q)).slice(0, 30);
+    pool = eitherLayout(q, (w) => pool.filter((n) => typedIn(titleOf(n).toLowerCase(), w)), NOTE_KEYS).slice(0, 30);
   }
   const c = editor.view.coordsAtPos(editor.state.selection.from);
   ui.openMenu(under(c), pool.length

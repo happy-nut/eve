@@ -3,7 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { BulletList, ListItem } from '@tiptap/extension-list';
 import Paragraph from '@tiptap/extension-paragraph';
 import Code from '@tiptap/extension-code';
-import { typedIn } from './hangul';
+import { eitherLayout, NOTE_KEYS, typedIn } from './hangul';
 import Heading from '@tiptap/extension-heading';
 import Link from '@tiptap/extension-link';
 import TaskList from '@tiptap/extension-task-list';
@@ -574,7 +574,7 @@ export function editorCommands(editor: Editor): Record<string, () => boolean> {
       // It asked for a URL only, "https://" in it, and a link to another note meant typing [[ and its title again
       const choices = prev ? undefined : (typed: string) => {
         const q = typed.trim().toLowerCase();
-        return notes.pages.filter((n) => n.id !== notes.currentId && titleOf(n).toLowerCase().includes(q)).slice(0, 6)
+        return eitherLayout(q, (w) => notes.pages.filter((n) => n.id !== notes.currentId && typedIn(titleOf(n).toLowerCase(), w)), NOTE_KEYS).slice(0, 6)
           .map((n) => ({ label: titleOf(n), icon: n.icon ?? '', value: LINK_NOTE + titleOf(n) }));
       };
       ui.prompt(prev ? 'Link URL' : 'Link to', prev ?? '', { choices, placeholder: 'A note, or a web address' }).then((typed) => {
@@ -1201,7 +1201,12 @@ const SelectMediaBeforeDelete = Extension.create({
 });
 
 function wikiItems(query: string, targets: readonly Note[], self: string | undefined): SuggestItem[] {
-  const q = query.toLowerCase();
+  const items = wikiFound(query.toLowerCase(), targets, self);
+  const make: SuggestItem[] = query && !query.includes('#') && !targets.some((n) => titleOf(n) !== self && titleOf(n).toLowerCase() === query.toLowerCase()) ? [{ label: query, hint: 'new note', icon: ICONS.page }] : [];
+  // ↩ takes the first: the words as they are typed come before what other keys would find
+  return items.length ? [...items, ...make] : [...make, ...eitherLayout(query.toLowerCase(), (q) => wikiFound(q, targets, self), NOTE_KEYS)];
+}
+function wikiFound(q: string, targets: readonly Note[], self: string | undefined): SuggestItem[] {
   const pages: SuggestItem[] = [];
   const sections: SuggestItem[] = [];
   for (const n of targets) {
@@ -1212,11 +1217,7 @@ function wikiItems(query: string, targets: readonly Note[], self: string | undef
     }
     for (const h of inside) if (typedIn(h.value.toLowerCase(), q)) sections.push(h);
   }
-  const items = [...pages, ...sections].slice(0, 8);
-  if (query && !query.includes('#') && !pages.some((p) => p.label.toLowerCase() === q)) {
-    items.push({ label: query, hint: 'new note', icon: ICONS.page });
-  }
-  return items;
+  return [...pages, ...sections].slice(0, 8);
 }
 
 function atNamesADay(state: EditorState, range: { from: number }): boolean {
@@ -1701,7 +1702,7 @@ export function createEditor(opts: {
           allowSpaces: true,
           pluginKey: DATE_MENU,
           allow: ({ editor, state, range }) => !menuOpen(editor, state, WIKI_MENU, SLASH_MENU, PAGE_MENU) && atNamesADay(state, range),
-          items: ({ query }) => remindChoices(query) ?? dayChoices(query),
+          items: ({ query }) => eitherLayout(query, (q) => remindChoices(q) ?? dayChoices(q)),
           command: ({ editor, range, props }) => {
             const { value, remind } = props as { value: string; remind?: boolean };
             editor

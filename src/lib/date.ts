@@ -3,6 +3,7 @@ import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
 import type { Attrs } from '@tiptap/pm/model';
 import type MarkdownIt from 'markdown-it';
+import { typedIn } from './hangul.ts';
 
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -82,12 +83,12 @@ export function dayChoices(query: string, now: Date = new Date(), locale?: strin
   const q = query.trim().toLowerCase();
   const typed = typedDay(q);
   const days = [
-    { n: 0, alias: 'today' },
-    { n: -1, alias: 'yesterday' },
-    { n: 1, alias: 'tomorrow' },
+    { n: 0, alias: 'today', ko: '오늘' },
+    { n: -1, alias: 'yesterday', ko: '어제' },
+    { n: 1, alias: 'tomorrow', ko: '내일' },
   ]
-    .map(({ n, alias }) => ({ iso: dayFrom(n, now), label: dateLabel(dayFrom(n, now), now, locale), alias }))
-    .filter((d) => !q || startsAWord(d.label, q) || d.alias.startsWith(q) || d.iso.startsWith(q));
+    .map(({ n, alias, ko }) => ({ iso: dayFrom(n, now), label: dateLabel(dayFrom(n, now), now, locale), alias: typedIn(ko, q, true) && q ? ko : alias }))
+    .filter((d) => !q || startsAWord(d.label, q) || typedIn(d.alias, q, true) || d.iso.startsWith(q));
   const said = spokenDay(q, now);
   if (said && !days.some((d) => d.iso === said)) days.unshift({ iso: said, label: dateLabel(said, now, locale), alias: q });
   const out = days.map(({ iso, label, alias }) => ({ iso, label, exact: q === alias || q === label.toLowerCase() || q === iso }));

@@ -1,7 +1,7 @@
 // What a Korean keyboard puts in a field on its way to a word still finds the word: typing 회의 shows ㅎ, 호, 회, 횡,
 // 회으 before 회의, and the list emptied at each of them.
 import assert from 'node:assert/strict';
-import { typedIn } from './hangul.ts';
+import { eitherLayout, hangulKeys, latinKeys, otherLayout, typedIn } from './hangul.ts';
 
 // every step of typing 회의록 finds it
 for (const q of ['ㅎ', '호', '회', '횡', '회ㅇ', '회으', '회의', '회읠', '회의ㄹ', '회의로', '회의록']) assert.ok(typedIn('회의록', q), `"${q}" finds 회의록`);
@@ -26,4 +26,18 @@ assert.equal(typedIn('테이블', 'ㅌㅂ'), false, 'the consonants in a row, as
 // from the start only
 for (const q of ['테', '테ㅇ', 'ㅌㅇ', '테이블']) assert.ok(typedIn('테이블', q, true), `"${q}" starts 테이블`);
 for (const q of ['테이', 'ㅌㅇ', '이']) assert.equal(typedIn('스테이트', q, true), false, `"${q}" is not where 스테이트 starts`);
+// the keyboard left in the other language: the same keys, read as the one that was meant
+for (const [keys, word] of [['xpdlqmf', '테이블'], ['ghldmlfhr', '회의록'], ['rkqt', '값'], ['dhk', '와'], ['rhkwp', '과제'], ['dkswdk', '앉아'], ['ekfr', '닭'], ['ekfrdl', '닭이'], ['Eoqur', '때벽'], ['dnpqtkdlxm', '웹사이트'], ['r', 'ㄱ'], ['k', 'ㅏ'], ['2wnck ghldml', '2주차 회의']]) {
+  assert.equal(hangulKeys(keys), word, keys);
+  assert.equal(latinKeys(word), keys.toLowerCase(), word);
+}
+assert.equal(latinKeys('ㅅㅁ'), 'ta');
+assert.equal(latinKeys('ㅆㅖ'), 'tp', 'with ⇧ or without');
+assert.equal(otherLayout('12 -'), null);
+const among = (all, least) => (q) => eitherLayout(q, (w) => all.filter((t) => typedIn(t, w)), least);
+assert.deepEqual(among(['table', '테이블'])('xpdlqmf'), ['테이블']);
+assert.deepEqual(among(['table', '테이블'])('ㅅ뮤ㅣㄷ'), ['table']);
+assert.deepEqual(among(['tab', '사과'])('ㅅ'), ['사과'], 'the words as typed go before the other language');
+assert.deepEqual(among(['goodhart'], 3)('오'), [], 'too few keys to look through notes by');
+assert.deepEqual(among(['meeting'], 3)('ㅡㄷㄷ'), ['meeting']);
 console.log('ok   hangul: half-typed syllables find their word');

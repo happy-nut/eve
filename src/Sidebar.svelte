@@ -10,7 +10,7 @@
   import { isDailyId, DAILY_TEMPLATE_ID, CALENDAR_NOTE_ID } from './lib/daily';
   import { tree } from './lib/tree.svelte';
   import { shortcuts, prettyKeys } from './lib/shortcuts.svelte';
-  import { typedIn } from './lib/hangul';
+  import { eitherLayout, NOTE_KEYS, typedIn } from './lib/hangul';
   import { sync } from './lib/sync.svelte';
   import { ui, under, hooks, errorText, type MenuItem } from './lib/ui.svelte';
   import { composing } from './lib/keys';
@@ -35,7 +35,8 @@
 
   const q = $derived(ui.search.trim().toLowerCase());
   const matchesSearch = (n: Note, q: string) => typedIn(shownText(n), q) || (rawQuery(q) && n.body.toLowerCase().includes(q));
-  const hits = $derived(rankByTitle([...notes.visible, ...(appearance.s.dailyNotes ? notes.daily : [])].filter((n) => matchesSearch(n, q)), q));
+  const searched = $derived([...notes.visible, ...(appearance.s.dailyNotes ? notes.daily : [])]);
+  const hits = $derived(eitherLayout(q, (w) => rankByTitle(searched.filter((n) => matchesSearch(n, w)), w), NOTE_KEYS));
   let searchHasKeyboard = $state(false);
   const shown = new Map<string, { body: string; text: string }>();
   function shownText(n: Note): string {

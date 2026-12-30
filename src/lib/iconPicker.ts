@@ -1,3 +1,4 @@
+import { latinKeys } from './hangul';
 import { EMOJI_QUERY, searchEmoji, type EmojiEntry } from './emoji';
 import { CUSTOM_ICONS, customUrl } from './icons';
 import { save, saved } from './stored';
@@ -50,7 +51,7 @@ export function tabCells(data: readonly EmojiEntry[] | null, tone: number, newes
 const words = (e: EmojiEntry) => [...e.annotation.toLowerCase().split(/[\s:,-]+/), ...(e.tags ?? []), ...(e.shortcodes ?? []).flatMap((c) => [c, ...c.split('_')])];
 
 export function findCells(data: readonly EmojiEntry[] | null, query: string, tone: number, newest: number): Cell[] {
-  const q = query.trim().toLowerCase();
+  const q = latinKeys(query.trim().toLowerCase());
   if (!q) return [];
   const own = EVE_CELLS.filter((c) => c.code.startsWith(q) || c.name.toLowerCase().startsWith(q));
   if (!data) return own;

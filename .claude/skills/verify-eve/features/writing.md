@@ -7,7 +7,8 @@ or Korean.
 
 - `write-md`: `[] `, `- `, `# `, `| ` at a line's start become a to-do, a list, a heading, a quote (`> ` is a toggle: `block-toggle`).
 - `write-slash`: `/` opens the block menu; typing narrows it; Enter puts the block in; Esc leaves the `/` as typed.
-- `write-korean`: `/표`, `/ㅌ` find Table.
+- `write-korean`: `/표`, `/ㅌ` find Table; so do `/ㅅ` and `/ㅅㅁ`, the T and A keys with the Korean keyboard still on, and `/xpdl`, 테이
+  with the English one. Notes, days, emoji and menus with a search are found either way too.
 - `write-undo`: one ⌘Z takes back the last change.
 
 ## How to get to it (user POV)
@@ -24,7 +25,7 @@ Preconditions: the default notes; make a fresh one with ⌘N so lines start empt
   lists `Table` first. Bare `/` shows four groups (`.suggest li.group`: Basic blocks, Media, Notes and boards,
   Advanced), Text first, each row its own icon and on its right the key that also makes it (`#`, `-`, `[[`, `$$`);
   Duplicate, Move to and Delete are found by typing only.
-- `write-korean` **Korean.** Type `/표` instead: Table is first.
+- `write-korean` **Korean.** Type `/표` instead: Table is first. `/ㅅ`: Table is among the first four; `/ㅅㅁ` and `/xpdl`: it is first.
 - `write-undo` **Undo.** After `/table` Enter, one `${t.mod}+z`: the table is gone and the line reads `/table` again, as typed.
 
 ## Gotchas

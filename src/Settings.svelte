@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { latinKeys } from './lib/hangul';
   import { onMount } from 'svelte';
   import { scale } from 'svelte/transition';
   import { panelIn } from './lib/motion';
@@ -32,7 +33,7 @@
   const found = (a: { label: string; keys?: string | null }) => {
     if (findKeys) return a.keys === findKeys;
     const w = findWords.trim().toLowerCase();
-    return !w || a.label.toLowerCase().includes(w) || prettyKeys(a.keys ?? '').toLowerCase().includes(w);
+    return !w || a.label.toLowerCase().includes(w) || a.label.toLowerCase().includes(latinKeys(w)) || prettyKeys(a.keys ?? '').toLowerCase().includes(w);
   };
   function keysMode(on: boolean) {
     byKeys = on;

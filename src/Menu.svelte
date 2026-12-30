@@ -7,6 +7,7 @@
   import { ui, type MenuItem } from './lib/ui.svelte';
   import { eventToKeys, prettyKeys } from './lib/shortcuts.svelte';
   import { hints } from './lib/hints.svelte';
+  import { eitherLayout, typedIn } from './lib/hangul';
   import { popIn } from './lib/motion';
   import { floatAt, lastShown } from './lib/popup';
   import { claimKeys, PRIORITY } from './lib/keys';
@@ -18,10 +19,12 @@
   const shown = $derived.by(() => {
     const t = q.trim().toLowerCase();
     if (!req.search || !t) return req.items;
-    const words = (it: MenuItem) => `${it.label} ${it.keywords ?? ''}`.toLowerCase().split(/\s+/);
-    const hits = req.items.filter((it) => `${it.label} ${it.keywords ?? ''}`.toLowerCase().includes(t));
-    const starts = (it: MenuItem) => words(it).some((w) => w.startsWith(t));
-    return [...hits.filter(starts), ...hits.filter((it) => !starts(it))].map((it) => ({ ...it, sep: false }));
+    const words = (it: MenuItem) => `${it.label} ${it.keywords ?? ''}`.toLowerCase();
+    return eitherLayout(t, (t) => {
+      const hits = req.items.filter((it) => typedIn(words(it), t));
+      const starts = (it: MenuItem) => words(it).split(/\s+/).some((w) => typedIn(w, t, true));
+      return [...hits.filter(starts), ...hits.filter((it) => !starts(it))].map((it) => ({ ...it, sep: false }));
+    });
   });
   let x = $state(0), y = $state(0), maxH = $state<number | null>(null);
   $effect(() => {
