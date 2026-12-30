@@ -54,10 +54,12 @@ export function hangulKeys(text: string): string {
   return out;
 }
 
-/** `q` as the same keys type it with the keyboard's other language on; null where there is no other */
+/** `q` as the same keys type it with the keyboard's other language on; null where there is no other, or
+ *  where Latin letters make no whole syllable ("and /z" is no ㅋ) */
 export function otherLayout(q: string): string | null {
-  const other = [...q].some(isHangul) ? latinKeys(q) : /[a-z]/i.test(q) ? hangulKeys(q) : q;
-  return other === q ? null : other;
+  if ([...q].some(isHangul)) return latinKeys(q);
+  const other = hangulKeys(q);
+  return /[가-힣]/.test(other) ? other : null;
 }
 
 /** what `find` finds for `q`, or, where that is nothing, for the same keys in the keyboard's other language. `least`:

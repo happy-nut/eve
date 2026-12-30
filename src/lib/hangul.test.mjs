@@ -34,6 +34,7 @@ for (const [keys, word] of [['xpdlqmf', '테이블'], ['ghldmlfhr', '회의록']
 assert.equal(latinKeys('ㅅㅁ'), 'ta');
 assert.equal(latinKeys('ㅆㅖ'), 'tp', 'with ⇧ or without');
 assert.equal(otherLayout('12 -'), null);
+for (const q of ['z', 'or', 'ok']) assert.equal(otherLayout(q), null, `"${q}" makes no syllable`);
 const among = (all, least) => (q) => eitherLayout(q, (w) => all.filter((t) => typedIn(t, w)), least);
 assert.deepEqual(among(['table', '테이블'])('xpdlqmf'), ['테이블']);
 assert.deepEqual(among(['table', '테이블'])('ㅅ뮤ㅣㄷ'), ['table']);
