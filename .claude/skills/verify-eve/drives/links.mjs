@@ -100,4 +100,26 @@ export default async (t) => {
   }), 'an address pasted into an empty bullet is a link in that bullet, not a card under the list');
   await t.ok('link-paste-item', async () => (await t.markdown()).includes('- first\n- <https://example.com/a>'), 'saved as the second bullet');
   await t.shot('in-bullet', '.tiptap ul');
+  await t.key('Enter');
+  await t.key('Enter');
+  await paste(t, '[the docs](https://example.com/docs)');
+  await t.key('Shift+Home');
+  let copy;
+  const copied = () => t.page.evaluate(() => {
+    const dt = new DataTransfer();
+    const e = new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true });
+    document.querySelector('.tiptap').dispatchEvent(e);
+    return { text: dt.getData('text/plain'), html: dt.getData('text/html') };
+  });
+  await t.ok('link-copy', async () => (copy = await copied()).text === 'https://example.com/docs', 'a link copied is its address alone in another app');
+  await t.key('End');
+  await t.key('Enter');
+  await t.page.evaluate((c) => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', c.text);
+    dt.setData('text/html', c.html);
+    document.querySelector('.tiptap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, copy);
+  await t.ok('link-copy', async () => (await t.markdown()).split('[the docs](https://example.com/docs)').length === 3, 'pasted in Eve it is the link again, words and all');
+  await t.shot('copied-link');
 };

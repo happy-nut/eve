@@ -27,6 +27,7 @@ import { Toggle, DUPLICATE } from './toggle';
 import Blockquote from '@tiptap/extension-blockquote';
 import { ImageView, LocalImage } from './image';
 import { Bookmark, URL_RE, openLinkHere } from './bookmark';
+import { copiedLink, isNamedLink } from './linkCopy';
 import { Kanban, deleteBoard } from './kanban';
 import { DatabaseBlock } from './databaseNode';
 import { FootnoteRef, FootnoteText } from './footnote';
@@ -985,6 +986,8 @@ function copySerializer(serializer: any) {
 
 function copyText(slice: Slice, view: EditorView, serializer: any): string {
   const { $from, $to } = view.state.selection;
+  const address = copiedLink(slice);
+  if (address) return address;
   if (view.state.selection instanceof CellSelection) return copiedCells(view.state.selection, slice, serializer);
   const inLine = $from.sameParent($to) && $from.parent.isTextblock;
   if (inLine && $from.parent.type.spec.code) return slice.content.textBetween(0, slice.content.size, '\n');
@@ -1512,10 +1515,11 @@ export function createEditor(opts: {
         clearForPaste(tr);
         const pasted = event.clipboardData?.getData('text/plain') ?? '';
         const clip: Clip = { pasted, text: pasted.trim(), html: event.clipboardData?.getData('text/html') ?? '', vscode: event.clipboardData?.getData('vscode-editor-data') };
-        const ours = pasteIntoCode(tr, clip) || linkSelection(tr, clip) || pasteVsCode(editor, view, tr, clip) || pasteIntoOneLine(tr, clip)
+        const named = isNamedLink(slice, clip.text, clip.html);
+        const ours = pasteIntoCode(tr, clip) || (!named && linkSelection(tr, clip)) || pasteVsCode(editor, view, tr, clip) || pasteIntoOneLine(tr, clip)
           || pasteNotion(editor, view, tr, clip) || pasteMarkdownText(editor, view, tr, clip) || pastePlainLines(editor, view, tr, clip);
         if (!ours) {
-          if (URL_RE.test(clip.text) && tr.selection.empty && !clip.html.includes('data-bookmark')) return false;
+          if (!named && URL_RE.test(clip.text) && tr.selection.empty && !clip.html.includes('data-bookmark')) return false;
           outOfEmptyItem(tr, slice.content.firstChild);
           if (!tr.docChanged) return false;
           tr.replaceSelection(slice).setMeta('uiEvent', 'paste');

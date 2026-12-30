@@ -1,6 +1,7 @@
 import { Node, getMarkRange, type Editor } from '@tiptap/core';
 import { Plugin, TextSelection, type NodeSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { isNamedLink } from './linkCopy';
 import { heldWhileComposing } from './ime';
 
 import { fetchUrl, isMobile, isTauri, openUrl, youtubePlayer } from './platform';
@@ -172,7 +173,8 @@ export const Bookmark = Node.create({
             const { $from, empty } = view.state.selection;
             if (!URL_RE.test(text) || !empty || $from.parent.type.spec.code) return false;
             // a card copied as a card comes back a card: its plain text is its address too, and it came back a link
-            if (event.clipboardData?.getData('text/html').includes('data-bookmark')) return false;
+            const html = event.clipboardData?.getData('text/html') ?? '';
+            if (html.includes('data-bookmark') || isNamedLink(slice, text, html)) return false;
             const line = $from.parent, holder = $from.node(-1), at = $from.index(-1), card = view.state.schema.nodes.bookmark;
             const file = videoFile(text), block = file ? view.state.schema.nodes.video : card;
             if ((file || videoOf(text)) && line.type.name === 'paragraph' && !line.content.size && holder.canReplaceWith(at, at + 1, block)) {

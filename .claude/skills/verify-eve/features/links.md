@@ -13,6 +13,9 @@ with a click, and the links follow when that note is renamed; `@` puts a day in 
   other notes' saved markdown too.
 - `link-date`: `@tomorrow` opens a calendar with that day chosen; Enter (or a day tapped) leaves a chip, saved as
   `@2026-11-18`. `@` is for days only (and `@remind`): there are no people or page mentions.
+- `link-copy`: a link copied (all of it or some of its words, nothing beside it) is its address alone in another app;
+  pasted in Eve it is the link again, words and all (`[the docs](https://…)`), by ⌘V and by the menu's Paste. Copied
+  with other words around it, it is markdown.
 - `link-paste-item`: an address pasted into an empty bullet or to-do is a link in that item: the item stays, no card.
 - `link-video`: a video's address pasted on an empty line plays in the note. YouTube (watch, youtu.be, shorts,
   live, embed) and Vimeo (`vimeo.com/<id>[/<hash>]`, `player.vimeo.com/video/<id>`) are the site's player
@@ -51,6 +54,9 @@ Preconditions: the default notes (Groceries is under Plan, so `[[Gro` has one ma
   type ` due @`, then `t.page.locator('.cal .cal-day', { hasText: /^20$/ }).first().tap()`: a chip `2026.11.20`;
   `t.page.locator('.tiptap .wikilink').first().tap()` opens Groceries, with `Plan / Groceries` in the bar.
 
+- `link-copy` **Copy.** `[the docs](https://example.com/docs)` pasted on a line of its own and chosen by Shift+Home;
+  a `copy` event with a `DataTransfer` of its own has `https://example.com/docs` as `text/plain`. Pasted on the next line with
+  its HTML, the markdown has `[the docs](https://example.com/docs)` twice.
 - `link-paste-item` **In a bullet.** After the videos, `- first`, Enter, then the same paste of `https://example.com/a`: a
   `.tiptap li a` with that href in the list's second item, no `.bookmark`; saved `- first` / `- <https://example.com/a>`.
 - `link-video` **Video.** On an empty line, paste through the page: `const dt = new DataTransfer(); dt.setData('text/plain',

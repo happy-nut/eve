@@ -2,7 +2,8 @@ import type { Editor } from '@tiptap/core';
 import type { NodeSelection } from '@tiptap/pm/state';
 import { cardable, cardToLink, linkToCard } from './bookmark';
 import { ui, type MenuItem } from './ui.svelte';
-import { openUrl, clipboardText, copyText } from './platform';
+import { openUrl, copyText } from './platform';
+import { pasteClipboard } from './linkCopy';
 import { exportCurrent } from './transfer';
 import { shortcuts } from './shortcuts.svelte';
 import { imageMenu } from './image';
@@ -70,7 +71,7 @@ function textMenu(editor: Editor, at: At, empty: boolean, linked: boolean) {
   const items: MenuItem[] = [
     { label: 'Cut', keys: 'Mod-x', hide: empty, run: clip('cut') },
     { label: 'Copy', keys: 'Mod-c', hide: empty, run: clip('copy') },
-    { label: 'Paste', keys: 'Mod-v', run: () => void clipboardText().then((t) => t && editor.view.pasteText(t)) },
+    { label: 'Paste', keys: 'Mod-v', run: () => void pasteClipboard(editor.view) },
     { label: 'Bold', sep: true, keys: keys('bold'), hide: empty, run: () => editor.chain().focus().toggleBold().run() },
     { label: 'Italic', keys: keys('italic'), hide: empty, run: () => editor.chain().focus().toggleItalic().run() },
     { label: 'Strikethrough', keys: keys('strike'), hide: empty, run: () => editor.chain().focus().toggleStrike().run() },
