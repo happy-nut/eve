@@ -103,7 +103,7 @@ export default async (t) => {
   await t.key('Enter');
   await t.key('Enter');
   await paste(t, '[the docs](https://example.com/docs)');
-  await t.key('Shift+Home');
+  for (const _ of 'the docs') await t.key('Shift+ArrowLeft'); // Shift+Home on a Mac is the note's start, not the line's
   let copy;
   const copied = () => t.page.evaluate(() => {
     const dt = new DataTransfer();
@@ -111,8 +111,8 @@ export default async (t) => {
     document.querySelector('.tiptap').dispatchEvent(e);
     return { text: dt.getData('text/plain'), html: dt.getData('text/html') };
   });
-  await t.ok('link-copy', async () => (copy = await copied()).text === 'https://example.com/docs', 'a link copied is its address alone in another app');
-  await t.key('End');
+  await t.ok('link-copy', async () => (copy = await copied()).html.includes('>the docs<') && copy.text === 'https://example.com/docs', 'a link copied is its address alone in another app');
+  await t.key('ArrowRight');
   await t.key('Enter');
   await t.page.evaluate((c) => {
     const dt = new DataTransfer();

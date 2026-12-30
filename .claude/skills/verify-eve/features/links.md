@@ -54,7 +54,7 @@ Preconditions: the default notes (Groceries is under Plan, so `[[Gro` has one ma
   type ` due @`, then `t.page.locator('.cal .cal-day', { hasText: /^20$/ }).first().tap()`: a chip `2026.11.20`;
   `t.page.locator('.tiptap .wikilink').first().tap()` opens Groceries, with `Plan / Groceries` in the bar.
 
-- `link-copy` **Copy.** `[the docs](https://example.com/docs)` pasted on a line of its own and chosen by Shift+Home;
+- `link-copy` **Copy.** `[the docs](https://example.com/docs)` pasted on a line of its own and chosen by Shift+← a letter at a time (Shift+Home on a Mac reaches the note's start);
   a `copy` event with a `DataTransfer` of its own has `https://example.com/docs` as `text/plain`. Pasted on the next line with
   its HTML, the markdown has `[the docs](https://example.com/docs)` twice.
 - `link-paste-item` **In a bullet.** After the videos, `- first`, Enter, then the same paste of `https://example.com/a`: a
